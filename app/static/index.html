@@ -3,7 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hook_carrier: webhook delivery, sketched live</title>
+<title>Hook_carrier: reliable webhook delivery</title>
+<meta name="description" content="Send your app's events to your customers' servers as signed webhooks, retried until they arrive and never lost when something crashes. Self-hosted, runs on Postgres.">
+<meta property="og:title" content="Hook_carrier: webhooks your customers can count on">
+<meta property="og:description" content="Signed, retried, never lost. Filters, rate limits, a circuit breaker, zero-downtime secret rotation and an AI debugger, on one Postgres database.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#2f5bea">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='14' fill='%23fff0a0' stroke='%231e2b4a' stroke-width='4'/%3E%3Cpath d='M18 40 C 18 22, 34 22, 34 32 S 46 44, 46 24' fill='none' stroke='%232f5bea' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='46' cy='22' r='5' fill='%231e2b4a'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Kalam:wght@300;400;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -108,6 +114,60 @@
   .who { color: var(--pencil); }
   .inline-label { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; }
   .inline-label select { width: auto; padding: 2px 8px; }
+
+  /* ---- public home page ---- */
+  .site-head { display: flex; align-items: center; gap: 22px; padding: 18px 32px; max-width: 1240px; margin: 0 auto; flex-wrap: wrap; }
+  .site-head .logo { font: 700 31px/1 var(--hand); color: var(--ink); text-decoration: none; }
+  .site-head nav { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; font-size: 18px; }
+  .site-head nav a:not(.btn) { color: var(--ink); text-decoration: none; }
+  .site-head nav a:not(.btn):hover { text-decoration: underline wavy var(--pen); }
+  .site-head .cta { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+  .site-head .btn { text-decoration: none; display: inline-block; }
+  .landing { max-width: 1180px; margin: 0 auto; padding: 0 32px 40px; }
+  .landing section { padding: 72px 0 0; }
+  .landing h2 { font-size: 39px; line-height: 1.15; margin-bottom: 10px; }
+  .landing .kicker { font-size: 20px; color: var(--pencil); max-width: 60ch; margin: 0 0 30px; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; padding-top: 40px !important; }
+  .hero h1 { font-size: 61px; line-height: 1.05; margin: 0 0 22px; }
+  .hero .lede { font-size: 22px; line-height: 1.45; margin: 0 0 28px; max-width: 34ch; }
+  .hero .row .btn { font-size: 19px; padding: 8px 20px 9px; text-decoration: none; }
+  .hero .mini { max-width: 560px; }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin-top: 48px; }
+  .facts div { border-top: 3px solid var(--ink); padding-top: 10px; font-size: 17px; color: var(--pencil); }
+  .facts b { display: block; font-size: 31px; color: var(--ink); line-height: 1.2; }
+  .problems { display: grid; gap: 14px; }
+  .problem { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 24px; align-items: start; padding: 16px 22px; }
+  .problem h3 { font-size: 22px; } .problem h3::before { content: "✗ "; color: var(--red); }
+  .problem p { margin: 0; font-size: 18px; } .problem p::before { content: "✓ "; color: #2b8a3e; font-weight: 700; }
+  .features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+  .features .panel p, .uses .panel p { margin: 0; font-size: 17px; }
+  .how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; counter-reset: step; }
+  .how > div { display: grid; gap: 10px; align-content: start; }
+  .how h3 { font-size: 22px; } .how h3::before { counter-increment: step; content: counter(step); display: inline-grid; place-items: center;
+    width: 34px; height: 34px; margin-right: 10px; border: 2px solid var(--ink); border-radius: 50% 45% 52% 48%; background: var(--c-yellow); }
+  .how pre { max-height: none; font-size: 12px; }
+  .uses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+  .uses code { font-size: 12.5px; background: #fff; border: 1px solid #cfdcec; border-radius: 4px; padding: 0 4px; }
+  .faq details { border-bottom: 2px dashed #c6d3e4; padding: 14px 4px; max-width: 860px; }
+  .faq summary { font: 700 21px/1.3 var(--hand); cursor: pointer; list-style: none; display: flex; gap: 12px; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::before { content: "+"; color: var(--pen); width: 16px; flex: none; }
+  .faq details[open] summary::before { content: "–"; }
+  .faq details p { margin: 10px 0 2px 28px; font-size: 18px; max-width: 70ch; }
+  .closing { text-align: center; padding: 40px 24px 44px; margin-top: 72px; }
+  .closing h2 { margin-bottom: 18px; justify-self: center; }
+  .closing .row { justify-content: center; }
+  @media (max-width: 960px) { .hero, .problem, .how, .uses, .facts { grid-template-columns: 1fr; } .features { grid-template-columns: 1fr 1fr; }
+    .hero h1 { font-size: 45px; } .landing h2 { font-size: 31px; } }
+  @media (max-width: 620px) { .features { grid-template-columns: 1fr; } .site-head .cta { margin-left: 0; } .landing, .site-head { padding-inline: 18px; } }
+
+  /* ---- footer on every page ---- */
+  .site-foot { border-top: 2px solid var(--ink); margin-top: 56px; background: rgba(255,255,255,.7); }
+  .site-foot .cols { max-width: 1180px; margin: 0 auto; padding: 30px 32px 18px; display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 28px; }
+  .site-foot h3 { font-size: 18px; margin-bottom: 6px; }
+  .site-foot ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: 16px; }
+  .site-foot .fine { max-width: 1180px; margin: 0 auto; padding: 0 32px 24px; color: var(--pencil); font-size: 15px; }
+  @media (max-width: 760px) { .site-foot .cols { grid-template-columns: 1fr 1fr; } }
 
   /* log in / sign up page */
   .auth-wrap { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, 440px); gap: 56px;
@@ -269,6 +329,136 @@
   </defs>
 </svg>
 
+<!-- ============ PUBLIC HOME PAGE ============ -->
+<div id="landing-page" hidden>
+  <header class="site-head">
+    <a href="/home" data-link class="logo">Hook_carrier</a>
+    <nav aria-label="Home page sections">
+      <a href="#features">Features</a><a href="#how">How it works</a><a href="#use-cases">Use cases</a><a href="#faq">FAQ</a>
+      <a href="/docs" target="_blank" rel="noopener">API docs</a>
+    </nav>
+    <div class="cta" id="landing-cta"></div>
+  </header>
+
+  <main class="landing">
+    <section class="hero">
+      <div>
+        <h1>Webhooks your customers can count on.</h1>
+        <p class="lede">Hook_carrier sends your app's events to your customers' servers: signed, retried until they arrive, and never lost when something crashes.</p>
+        <div class="row" id="hero-cta"></div>
+      </div>
+      <svg class="mini" viewBox="0 0 520 150" role="img" aria-label="Your app sends to a queue, the queue delivers to their server and retries failures">
+        <g fill="none" stroke="#1e2b4a" stroke-width="2.2" stroke-linecap="round" filter="url(#rough)">
+          <path d="M142 90 L186 90" marker-end="url(#arrow)"/><path d="M332 90 L376 90" marker-end="url(#arrow)"/>
+          <path d="M392 62 C 370 18, 290 18, 272 60" stroke="#e03131" stroke-dasharray="2 7" marker-end="url(#arrow-red)"/>
+        </g>
+        <g stroke="#1e2b4a" stroke-width="2.2" filter="url(#rough)">
+          <rect x="12" y="64" width="128" height="52" rx="6" fill="#dbe7ff"/>
+          <path d="M196 70 v40 c0 11 132 11 132 0 v-40" fill="#fff0a0"/><ellipse cx="262" cy="70" rx="66" ry="10" fill="#fff7c9"/>
+          <rect x="380" y="64" width="128" height="52" rx="6" fill="#ffdcc7"/>
+        </g>
+        <g font-family="Kalam, cursive" font-weight="700" font-size="20" text-anchor="middle" fill="#1e2b4a">
+          <text x="76" y="97">your app</text><text x="262" y="102">queue</text><text x="444" y="97">their server</text>
+        </g>
+        <text x="332" y="22" text-anchor="middle" font-family="Kalam, cursive" font-size="16" fill="#5f6880">down? we'll try again</text>
+      </svg>
+    </section>
+    <div class="facts">
+      <div><b>0 of 60</b>events lost when every worker was killed halfway through sending</div>
+      <div><b>10 lines</b>of code for your customers to check a signature (Standard Webhooks format)</div>
+      <div><b>1 database</b>to run: Postgres is the queue, so there's no Kafka or Redis to look after</div>
+    </div>
+
+    <section aria-labelledby="problems-title">
+      <h2 id="problems-title">What goes wrong when you send webhooks yourself</h2>
+      <p class="kicker">Sending an HTTP request is easy. Making sure it arrives exactly when things break is the hard part.</p>
+      <div class="problems">
+        <div class="sk problem tint-pink"><h3>Their server is down for an hour.</h3>
+          <p>Deliveries retry with growing waits. After 10 failures in a row the endpoint pauses and only a single test request goes out until it recovers, so retries aren't wasted. Anything that still fails waits in a dead-letter queue for a one-click replay.</p></div>
+        <div class="sk problem tint-yellow"><h3>Your server crashes halfway through sending.</h3>
+          <p>Every event is saved, together with its deliveries, before anything is sent. Workers lease the work they pick up; if one dies, another takes over 30 seconds later.</p></div>
+        <div class="sk problem tint-blue"><h3>A retry delivers the same event twice.</h3>
+          <p>Every webhook carries a <code>webhook-id</code> that never changes between retries, so their server can skip repeats. On the way in, an <code>Idempotency-Key</code> means your own retries never create a second event.</p></div>
+        <div class="sk problem tint-lilac"><h3>Anyone can send a fake request to their webhook URL.</h3>
+          <p>Every webhook is signed with HMAC-SHA256 and timestamped, so forged and replayed requests are easy to reject. Secrets rotate with an overlap period, so nothing breaks while they change.</p></div>
+      </div>
+    </section>
+
+    <section id="features" aria-labelledby="features-title">
+      <h2 id="features-title">Everything delivery needs, in one place</h2>
+      <p class="kicker">Configure it per endpoint, watch it live, and ask questions when something looks off.</p>
+      <div class="features">
+        <div class="sk panel tint-yellow"><h2>Retries and replay</h2><p>8 tries with growing, jittered waits, then a dead-letter queue. Replay one delivery or all of them.</p></div>
+        <div class="sk panel tint-lilac"><h2>Signatures</h2><p>Standard Webhooks signatures on every request, zero-downtime secret rotation, and a checker that verifies a real webhook in your browser.</p></div>
+        <div class="sk panel tint-blue"><h2>Filters and templates</h2><p>Send an endpoint only the events it cares about, and reshape the body for chat tools or legacy systems. Preview before you save.</p></div>
+        <div class="sk panel tint-pink"><h2>Rate limits and a circuit breaker</h2><p>Cap requests per second per endpoint, and stop hammering an endpoint that's down without using up its retries.</p></div>
+        <div class="sk panel tint-blue"><h2>Ask AI</h2><p>Ask "why are deliveries failing?" and get an answer built from your real attempts and endpoint health, with the lookups it made shown.</p></div>
+        <div class="sk panel tint-yellow"><h2>Teams and a live dashboard</h2><p>Organizations with owners and members, invite links, API keys, and a dashboard where you watch every delivery travel.</p></div>
+      </div>
+    </section>
+
+    <section id="how" aria-labelledby="how-title">
+      <h2 id="how-title">How it works</h2>
+      <p class="kicker">You send an event once. Hook_carrier handles everything after that.</p>
+      <div class="how">
+        <div><h3>Send an event</h3><p class="hint">One request from your app. Repeat it safely with the same key.</p>
+<pre>curl -X POST https://your-host/v1/events \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Idempotency-Key: order-1042-paid" \
+  -d '{"event_type": "order.paid",
+       "payload": {"order_id": 1042}}'</pre></div>
+        <div><h3>We deliver it</h3><p class="hint">One delivery per subscribed endpoint, each signed, retried and tracked try by try.</p>
+<pre>POST https://customer.example/hooks
+webhook-id: 3f6c…  (same on every retry)
+webhook-timestamp: 1796034217
+webhook-signature: v1,8Eds9rsWqZ…
+
+{"type": "order.paid", "data": {…}}</pre></div>
+        <div><h3>They verify it</h3><p class="hint">Their server checks the signature and skips repeats.</p>
+<pre>if not verify(secret, headers, body):
+    return 401
+if seen(headers["webhook-id"]):
+    return 200   # duplicate
+handle(body)</pre></div>
+      </div>
+    </section>
+
+    <section id="use-cases" aria-labelledby="uses-title">
+      <h2 id="uses-title">Who it's for</h2>
+      <p class="kicker">Any app whose customers need to hear about things the moment they happen.</p>
+      <div class="uses">
+        <div class="sk panel tint-blue"><h2>Online stores</h2><p>Tell merchants' order, stock and accounting systems the moment an order is paid, shipped or refunded. <code>order.paid</code> <code>order.shipped</code></p></div>
+        <div class="sk panel tint-yellow"><h2>SaaS platforms</h2><p>Let customers build integrations on your events without you running delivery infrastructure. <code>user.created</code> <code>invoice.paid</code></p></div>
+        <div class="sk panel tint-pink"><h2>Payments</h2><p>Notifications that can't be lost or forged: duplicate-safe intake, signatures, and a record of every attempt. <code>payment.succeeded</code> <code>refund.created</code></p></div>
+        <div class="sk panel tint-lilac"><h2>Team alerts</h2><p>Post to a chat tool by reshaping events with a template, filtered to the ones worth a ping, like orders over 1,000. <code>order.paid</code> where <code>amount ≥ 1000</code></p></div>
+      </div>
+    </section>
+
+    <section id="faq" class="faq" aria-labelledby="faq-title">
+      <h2 id="faq-title">Questions</h2>
+      <details><summary>What does "at-least-once delivery" mean for my customers?</summary>
+        <p>Every event arrives at least once, never zero times. In rare cases, such as a server that answers after the 10 second timeout, it can arrive twice. The <code>webhook-id</code> header is the same on every retry, so their server can skip the repeat.</p></details>
+      <details><summary>How does a receiving server know a webhook really came from us?</summary>
+        <p>Each request is signed with HMAC-SHA256 over its ID, timestamp and body, using a secret only you and that server share. The format follows the Standard Webhooks spec, so existing libraries work. The Signatures page has copy-paste code for Python and Node.</p></details>
+      <details><summary>What happens if a customer's server is down for a day?</summary>
+        <p>With the default settings a delivery is tried 8 times over a few minutes and then moves to the dead-letter queue, where it waits until you replay it. The circuit breaker stops sending to an endpoint that keeps failing. To spread retries over hours, raise <code>RETRY_BASE_SECONDS</code>.</p></details>
+      <details><summary>Can webhooks be pointed at internal addresses?</summary>
+        <p>No. Endpoints must be <code>https://</code> and resolve to a public address, checked when they're added and again before every send. Loopback, private and cloud metadata addresses are refused, and redirects aren't followed.</p></details>
+      <details><summary>What does the AI assistant see, and can it change anything?</summary>
+        <p>It reads your organization's deliveries, attempts, metrics and events through read-only lookups, and sends what it reads to Anthropic's API to write its answer. It can't change anything. It's off unless you add an Anthropic API key.</p></details>
+      <details><summary>Can I run it on my own servers?</summary>
+        <p>Yes. <code>docker compose up</code> runs everything locally, and the Deploy to Render button sets up a free hosted copy with its own database. All you need is Postgres.</p></details>
+      <details><summary>How is this different from Svix or Hookdeck?</summary>
+        <p>They're mature hosted services with far more integrations. Hook_carrier is a self-hosted implementation of the same core ideas on a single Postgres database, small enough to read end to end.</p></details>
+    </section>
+
+    <div class="sk panel tint-blue closing">
+      <h2>Send your first webhook in two minutes.</h2>
+      <div class="row" id="closing-cta"></div>
+    </div>
+  </main>
+</div>
+
 <!-- ============ LOG IN / SIGN UP: their own pages ============ -->
 <div id="auth-page" hidden>
   <div class="auth-wrap">
@@ -300,6 +490,7 @@
     </div>
 
     <section class="sk panel tint-lilac auth-card" aria-labelledby="auth-title">
+      <p class="hint" style="margin:0"><a href="/home" data-link>Back to the home page</a></p>
       <h2 id="auth-title">Log in</h2>
       <p class="hint" id="invite-note" hidden>You've been invited to join an organization. Log in or create an account to accept.</p>
       <form id="auth-form" style="display:grid;gap:12px" novalidate>
@@ -645,6 +836,18 @@
   </main>
 </div>
 
+<footer class="site-foot" id="site-foot" hidden>
+  <div class="cols">
+    <div><h3>Hook_carrier</h3><p class="hint">Reliable webhook delivery: signed, retried, never lost. Self-hosted, runs on Postgres.</p></div>
+    <div><h3>Product</h3><ul><li><a href="/home#features">Features</a></li><li><a href="/home#use-cases">Use cases</a></li><li><a href="/home#faq">FAQ</a></li></ul></div>
+    <div><h3>Developers</h3><ul><li><a href="/docs" target="_blank" rel="noopener">API reference</a></li>
+      <li><a href="https://github.com/Gauravkumar6617/Hook_carrier" target="_blank" rel="noopener">Source code</a></li>
+      <li><a href="https://www.standardwebhooks.com/" target="_blank" rel="noopener">Standard Webhooks</a></li></ul></div>
+    <div><h3>Account</h3><ul id="foot-account"></ul></div>
+  </div>
+  <p class="fine">An open-source project by <a href="https://github.com/Gauravkumar6617" target="_blank" rel="noopener">@Gauravkumar6617</a>, 2026.</p>
+</footer>
+
 <dialog id="detail" aria-labelledby="detail-title">
   <div class="inner">
     <div class="row"><h2 id="detail-title" style="flex:1">Delivery</h2>
@@ -837,9 +1040,26 @@ function setMe(me) {
 const TITLES = { overview: "Overview", deliveries: "Deliveries", events: "Events", charts: "Charts", endpoints: "Endpoints", assistant: "Ask AI",
   signatures: "Signatures", team: "Team", settings: "Settings", login: "Log in", signup: "Create account" };
 function go(path) { history.pushState(null, "", path); route(); }
+function showLanding() {
+  $("#app-shell").hidden = true; $("#auth-page").hidden = true; $("#landing-page").hidden = false;
+  const signedIn = !!state.me;
+  const primary = signedIn ? `<a class="btn primary" href="/" data-link>Open your dashboard</a>`
+    : `<a class="btn primary" href="/signup" data-link>Create a free account</a>`;
+  $("#landing-cta").innerHTML = signedIn ? primary : `<a href="/login" data-link>Log in</a> ${primary}`;
+  $("#hero-cta").innerHTML = `${primary} <a class="btn" href="#how">See how it works</a>`;
+  $("#closing-cta").innerHTML = `${primary} <a class="btn" href="https://github.com/Gauravkumar6617/Hook_carrier" target="_blank" rel="noopener">Read the code</a>`;
+  document.title = "Hook_carrier: reliable webhook delivery";
+  if (location.hash.length > 1) $(location.hash)?.scrollIntoView(); else scrollTo(0, 0);
+}
 function route() {
   const path = location.pathname.replace(/\/+$/, "") || "/";
   const authPath = path === "/login" || path === "/signup";
+  $("#site-foot").hidden = false;
+  $("#foot-account").innerHTML = state.me
+    ? `<li><a href="/" data-link>Dashboard</a></li><li><a href="/settings" data-link>Settings</a></li>`
+    : `<li><a href="/login" data-link>Log in</a></li><li><a href="/signup" data-link>Create account</a></li>`;
+  if (path === "/home" || (!state.me && path === "/" && !state.invite)) return showLanding();
+  $("#landing-page").hidden = true;
   if (!state.me) {
     if (!authPath) { history.replaceState(null, "", (state.invite ? "/signup" : "/login") + location.hash); return route(); }
     $("#app-shell").hidden = true; $("#auth-page").hidden = false;

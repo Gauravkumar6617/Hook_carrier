@@ -23,8 +23,8 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Open **http://localhost:8000**, create an account, and you land on the dashboard. Every view
-has its own address: `/login`, `/signup`, `/` (overview), `/deliveries`, `/events`, `/charts`,
+Open **http://localhost:8000** for the home page (what it does, use cases, FAQ), create an account, and you land on the dashboard. Every view
+has its own address: `/home`, `/login`, `/signup`, `/` (overview when logged in), `/deliveries`, `/events`, `/charts`,
 `/endpoints`, `/signatures`, `/team`, `/settings`. It's still one HTML file with no build
 step: the server returns it for each of those paths and a small router shows the right page. API docs are at http://localhost:8000/docs.
 

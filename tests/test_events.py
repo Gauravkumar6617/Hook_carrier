@@ -128,6 +128,6 @@ async def test_health_endpoints(client):
 
 
 async def test_every_dashboard_page_serves_the_app(client):
-    for path in ["/", "/login", "/signup", "/deliveries", "/team", "/settings"]:
+    for path in ["/", "/home", "/login", "/signup", "/deliveries", "/assistant", "/settings"]:
         resp = await client.get(path)
         assert resp.status_code == 200 and "<title>" in resp.text, path

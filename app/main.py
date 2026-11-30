@@ -65,7 +65,7 @@ async def public_config() -> dict:
 DASHBOARD = Path(__file__).parent / "static" / "index.html"
 
 
-PAGES = ["/", "/login", "/signup", "/deliveries", "/events", "/charts", "/endpoints",
+PAGES = ["/", "/home", "/login", "/signup", "/deliveries", "/events", "/charts", "/endpoints",
          "/signatures", "/assistant", "/team", "/settings"]
 
 
