@@ -16,7 +16,10 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Open **http://localhost:8000** for the live dashboard (one HTML file, no build step). API docs are at http://localhost:8000/docs.
+Open **http://localhost:8000**, create an account, and you land on the dashboard. Every view
+has its own address: `/login`, `/signup`, `/` (overview), `/deliveries`, `/events`, `/charts`,
+`/endpoints`, `/signatures`, `/team`, `/settings`. It's still one HTML file with no build
+step: the server returns it for each of those paths and a small router shows the right page. API docs are at http://localhost:8000/docs.
 
 `port 5432 already in use`? A local Postgres is running. Stop it, or change the host side
 of the mapping in `docker-compose.yml` (e.g. `"5433:5432"`) and use `localhost:5433` in tests.
@@ -26,12 +29,14 @@ of the mapping in `docker-compose.yml` (e.g. `"5433:5432"`) and use `localhost:5
 The dashboard drives the whole system, and a bundled mock receiver plays the customer's server.
 It's drawn like a whiteboard sketch: the system diagram at the top is live, and every
 delivery attempt travels along it as a packet (red ones bounce back to the queue or fall
-into the dead-letter bin). Below it are five tabs: **Deliveries** (feed + what the
-receiver got), **Events** (search, inspect, send again), **Charts** (attempts and p50/p95
-response time), **Endpoints** (health per endpoint) and **Check a signature** (verifies a
-real webhook in the browser with WebCrypto, with Python and Node snippets).
+into the dead-letter bin). The other pages: **Deliveries** (live feed, replay what gave
+up), **Events** (search, inspect, send again), **Charts** (attempts and p50/p95 response
+time), **Endpoints** (health per endpoint), **Signatures** (verifies a real webhook in the
+browser with WebCrypto, with Python and Node snippets), **Team** (members, invite links)
+and **Settings** (organization, account, API key).
 
-1. **Create account**, which also creates your organization, then **Connect the test server**.
+1. **Create account** at `/signup`, which also creates your organization, then on the
+   overview click **Connect the test server**.
    That registers the mock receiver as an endpoint and gives it the signing secret, so
    every webhook it receives shows "signature checks out".
 2. **Send 5 duplicates.** Five parallel requests share one `Idempotency-Key` and produce one event.
@@ -40,7 +45,7 @@ real webhook in the browser with WebCrypto, with Python and Node snippets).
 4. **Too slow.** The receiver answers after the worker's 10s timeout, so it processes the
    webhook but the worker retries anyway. The receiver's notes mark the duplicates (`handled 2×`),
    which is why receivers dedupe on `webhook-id`.
-5. Click any delivery to see its payload and every try. Open **Check a signature**, load
+5. Click any delivery to see its payload and every try. Open **Signatures**, load
    the last webhook, then **Change one character** to watch verification fail.
 
 Kill the workers mid-load from a terminal:
@@ -162,7 +167,7 @@ pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql+asyncpg://hookforge:hookforge@localhost:5432/hookforge_test pytest -v
 ```
 
-CI (GitHub Actions) runs lint and the 33 tests on every push.
+CI (GitHub Actions) runs lint and the 34 tests on every push.
 
 ## Project layout
 

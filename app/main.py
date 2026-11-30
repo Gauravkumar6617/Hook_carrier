@@ -37,9 +37,17 @@ app.include_router(deliveries.router)
 DASHBOARD = Path(__file__).parent / "static" / "index.html"
 
 
-@app.get("/", include_in_schema=False)
+PAGES = ["/", "/login", "/signup", "/deliveries", "/events", "/charts", "/endpoints",
+         "/signatures", "/team", "/settings"]
+
+
 async def dashboard() -> FileResponse:
+    """Every page is the same file; a small router in it shows the right one."""
     return FileResponse(DASHBOARD)
+
+
+for _path in PAGES:
+    app.add_api_route(_path, dashboard, include_in_schema=False)
 
 
 @app.get("/healthz", tags=["health"])

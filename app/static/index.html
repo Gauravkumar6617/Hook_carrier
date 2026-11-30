@@ -16,7 +16,7 @@
     --hl-yellow: #ffe45c; --hl-green: #b9f0a2; --hl-pink: #ffc4c4; --hl-blue: #d4e3ff;
     /* pastel marker fills: one per stage of the pipeline, reused by the matching tab */
     --c-blue: #dbe7ff; --c-lilac: #e8defe; --c-yellow: #fff0a0; --c-green: #d3f4c4;
-    --c-peach: #ffdcc7; --c-pink: #ffd0e2; --c-red: #ffd0d0;
+    --c-peach: #ffdcc7; --c-pink: #ffd0e2; --c-red: #ffd0d0; --c-teal: #d2f1ee; --c-grey: #e7eaf0;
     --hand: "Kalam", "Comic Sans MS", "Bradley Hand", cursive;
     --code: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
     --wobble: 14px 225px 12px 255px / 255px 12px 225px 14px;
@@ -25,7 +25,7 @@
   * { box-sizing: border-box; }
   html { background: var(--paper); }
   body {
-    margin: 0; color: var(--ink); font: 400 17px/1.5 var(--hand);
+    margin: 0; min-height: 100vh; color: var(--ink); font: 400 17px/1.5 var(--hand);
     background-color: var(--paper);
     background-image: linear-gradient(var(--grid) 1px, transparent 1px),
                       linear-gradient(90deg, var(--grid) 1px, transparent 1px);
@@ -100,13 +100,31 @@
   /* --- layout -------------------------------------------------------------- */
   .grid { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 28px; align-items: start; }
   @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } .top, main { padding-inline: 16px; } }
-  .rail { display: grid; gap: 22px; position: sticky; top: 14px; }
-  @media (max-width: 1000px) { .rail { position: static; } }
-  .rail section { padding: 14px 18px 18px; display: grid; gap: 12px; }
+  .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
+  @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+  .start { margin-bottom: 22px; } .start .steps { gap: 8px; }
+  .board { margin: 0 -8px 22px; }
+  .brand { color: inherit; text-decoration: none; }
+  .who { color: var(--pencil); }
+  .inline-label { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; }
+  .inline-label select { width: auto; padding: 2px 8px; }
+
+  /* log in / sign up page */
+  .auth-wrap { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, 440px); gap: 56px;
+    align-items: center; max-width: 1180px; margin: 0 auto; padding: 48px 32px; }
+  @media (max-width: 900px) { .auth-wrap { grid-template-columns: 1fr; gap: 28px; padding: 28px 18px; } }
+  .brand-xl { font-size: 61px; display: inline-block; }
+  .brand-xl svg { bottom: -16px; height: 18px; }
+  .lede { font-size: 25px; line-height: 1.35; margin: 30px 0 10px; max-width: 26ch; }
+  .mini { width: 100%; max-width: 520px; height: auto; display: block; margin: 8px 0; }
+  .promises { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: 19px; }
+  .auth-card { padding: 24px 28px 26px; gap: 14px; }
+  .auth-card h2 { font-size: 31px; }
+  .panel { padding: 14px 18px 18px; display: grid; gap: 12px; align-content: start; }
   .tint-blue { background: #eef4ff; } .tint-lilac { background: #f4efff; }
   .tint-yellow { background: #fffbe3; } .tint-pink { background: #fff1f3; }
-  .rail h2 { display: inline-block; justify-self: start; position: relative; z-index: 0; }
-  .rail h2::after { content: ""; display: block; height: 6px; margin: -6px -4px 0; border-radius: 4px; background: var(--mark, var(--c-yellow)); position: relative; z-index: -1; }
+  .panel h2 { display: inline-block; justify-self: start; position: relative; z-index: 0; }
+  .panel h2::after { content: ""; display: block; height: 6px; margin: -6px -4px 0; border-radius: 4px; background: var(--mark, var(--c-yellow)); position: relative; z-index: -1; }
   .tint-blue h2 { --mark: #b7cdfb; } .tint-lilac h2 { --mark: #d3c2fb; } .tint-yellow h2 { --mark: #ffe45c; } .tint-pink h2 { --mark: #ffb3c4; }
   h2 { margin: 0; font: 700 25px/1.2 var(--hand); }
   h3 { margin: 0; font: 700 20px/1.25 var(--hand); }
@@ -118,14 +136,17 @@
 
   /* --- notebook tabs ------------------------------------------------------- */
   .tabs { display: flex; gap: 4px; padding-left: 18px; position: relative; z-index: 1; flex-wrap: wrap; }
-  .tabs button {
+  .tabs a {
+    text-decoration: none;
     background: color-mix(in srgb, var(--tab, #eef3fa) 55%, #fff); border: 2px solid var(--ink); border-bottom: 0; cursor: pointer;
     border-radius: 14px 18px 0 0 / 12px 16px 0 0; padding: 6px 18px 4px; font-weight: 700; font-size: 18px;
     margin-bottom: -2px; color: var(--pencil);
   }
-  .tabs button[aria-selected=true] { background: var(--tab); color: var(--ink); padding-bottom: 8px; }
-  #tab-deliveries { --tab: var(--c-yellow); } #tab-events { --tab: var(--c-blue); } #tab-charts { --tab: var(--c-green); }
-  #tab-endpoints { --tab: var(--c-peach); } #tab-verify { --tab: var(--c-lilac); } #tab-team { --tab: var(--c-pink); }
+  .tabs a:hover { color: var(--ink); }
+  .tabs a[aria-current=page] { background: var(--tab); color: var(--ink); padding-bottom: 8px; }
+  #nav-overview { --tab: var(--c-blue); } #nav-deliveries { --tab: var(--c-yellow); } #nav-events { --tab: var(--c-lilac); }
+  #nav-charts { --tab: var(--c-green); } #nav-endpoints { --tab: var(--c-peach); } #nav-signatures { --tab: var(--c-teal); }
+  #nav-team { --tab: var(--c-pink); } #nav-settings { --tab: var(--c-grey); }
   .tabs .count { font-weight: 400; color: var(--pencil); font-size: 15px; }
   .sheet { background: #fff; border: 2px solid var(--ink); border-radius: 4px 18px 16px 20px / 18px 6px 20px 14px; padding: 26px 22px 22px; min-height: 420px;
     box-shadow: inset 0 10px 0 var(--sheet-tab, var(--c-yellow)); }
@@ -232,21 +253,91 @@
   </defs>
 </svg>
 
-<div class="top">
-  <h1>Hook_carrier
-    <svg viewBox="0 0 300 14" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 60 2, 120 13, 180 6 S 270 4, 298 8" fill="none" stroke="#2f5bea" stroke-width="3" stroke-linecap="round"/></svg>
-  </h1>
-  <div class="tagline">webhooks that arrive, even when everything else goes wrong</div>
-  <nav>
-    <span class="live" id="live"><i></i><span>not connected</span></span>
-    <a href="/docs" target="_blank" rel="noopener">API docs</a>
-    <a href="https://github.com/Gauravkumar6617/Hook_carrier" target="_blank" rel="noopener">GitHub</a>
-  </nav>
+<!-- ============ LOG IN / SIGN UP: their own pages ============ -->
+<div id="auth-page" hidden>
+  <div class="auth-wrap">
+    <div class="auth-intro">
+      <h1 class="brand-xl">Hook_carrier
+        <svg viewBox="0 0 300 14" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 60 2, 120 13, 180 6 S 270 4, 298 8" fill="none" stroke="#2f5bea" stroke-width="3" stroke-linecap="round"/></svg>
+      </h1>
+      <p class="lede">Webhooks that arrive, even when everything else goes wrong.</p>
+      <svg class="mini" viewBox="0 0 520 150" role="img" aria-label="Your app sends to a queue, the queue delivers to their server and retries failures">
+        <g fill="none" stroke="#1e2b4a" stroke-width="2.2" stroke-linecap="round" filter="url(#rough)">
+          <path d="M142 90 L186 90" marker-end="url(#arrow)"/><path d="M332 90 L376 90" marker-end="url(#arrow)"/>
+          <path d="M392 62 C 370 18, 290 18, 272 60" stroke="#e03131" stroke-dasharray="2 7" marker-end="url(#arrow-red)"/>
+        </g>
+        <g stroke="#1e2b4a" stroke-width="2.2" filter="url(#rough)">
+          <rect x="12" y="64" width="128" height="52" rx="6" fill="#dbe7ff"/>
+          <path d="M196 70 v40 c0 11 132 11 132 0 v-40" fill="#fff0a0"/><ellipse cx="262" cy="70" rx="66" ry="10" fill="#fff7c9"/>
+          <rect x="380" y="64" width="128" height="52" rx="6" fill="#ffdcc7"/>
+        </g>
+        <g font-family="Kalam, cursive" font-weight="700" font-size="20" text-anchor="middle" fill="#1e2b4a">
+          <text x="76" y="97">your app</text><text x="262" y="102">queue</text><text x="444" y="97">their server</text>
+        </g>
+        <text x="332" y="22" text-anchor="middle" font-family="Kalam, cursive" font-size="16" fill="#5f6880">down? we'll try again</text>
+      </svg>
+      <ul class="promises">
+        <li><span class="hl" style="--hl:var(--c-blue)">Signed</span>, so their server knows it really came from you.</li>
+        <li><span class="hl" style="--hl:var(--c-yellow)">Retried</span> with growing waits while their server is down.</li>
+        <li><span class="hl" style="--hl:var(--c-green)">Never lost</span>, even if a worker crashes halfway through sending.</li>
+      </ul>
+    </div>
+
+    <section class="sk panel tint-lilac auth-card" aria-labelledby="auth-title">
+      <h2 id="auth-title">Log in</h2>
+      <p class="hint" id="invite-note" hidden>You've been invited to join an organization. Log in or create an account to accept.</p>
+      <form id="auth-form" style="display:grid;gap:12px" novalidate>
+        <label data-only="signup" hidden>Your name<input type="text" id="a-name" autocomplete="name"></label>
+        <label>Email<input type="text" id="a-email" autocomplete="username" inputmode="email"></label>
+        <label>Password<input type="password" id="a-pw" autocomplete="current-password"></label>
+        <p class="hint" data-only="signup" hidden style="margin-top:-6px">At least 10 characters. A short sentence works well.</p>
+        <label data-only="org" hidden>Organization name<input type="text" id="a-org" autocomplete="organization" placeholder="Acme Inc."></label>
+        <button class="btn primary" type="submit" id="auth-submit">Log in</button>
+        <p class="hint err" id="auth-err" role="alert" hidden></p>
+      </form>
+      <p class="hint" id="auth-other"></p>
+    </section>
+  </div>
 </div>
 
-<main>
+<!-- ============ THE APP: one page per view ============ -->
+<div id="app-shell" hidden>
+  <div class="top">
+    <a href="/" data-link class="brand"><h1>Hook_carrier
+      <svg viewBox="0 0 300 14" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 60 2, 120 13, 180 6 S 270 4, 298 8" fill="none" stroke="#2f5bea" stroke-width="3" stroke-linecap="round"/></svg>
+    </h1></a>
+    <nav aria-label="Account">
+      <span class="live" id="live"><i></i><span>live</span></span>
+      <label id="org-switch-wrap" hidden class="inline-label">Organization <select id="org-switch"></select></label>
+      <span id="who-name" class="who"></span>
+      <button class="btn quiet" id="logout">Log out</button>
+    </nav>
+  </div>
+
+  <main>
+    <nav class="tabs" aria-label="Pages">
+      <a href="/" data-link id="nav-overview">Overview</a>
+      <a href="/deliveries" data-link id="nav-deliveries">Deliveries</a>
+      <a href="/events" data-link id="nav-events">Events</a>
+      <a href="/charts" data-link id="nav-charts">Charts</a>
+      <a href="/endpoints" data-link id="nav-endpoints">Endpoints</a>
+      <a href="/signatures" data-link id="nav-signatures">Signatures</a>
+      <a href="/team" data-link id="nav-team">Team</a>
+      <a href="/settings" data-link id="nav-settings">Settings</a>
+    </nav>
+    <div class="sheet">
+      <!-- OVERVIEW -->
+      <section class="page" data-page="overview" hidden>
+        <div class="sk panel tint-blue start" id="getting-started" hidden>
+          <h2>Get started</h2>
+          <ol class="steps">
+            <li><button class="btn sm" data-connect-test>Connect the test server</button> so webhooks have somewhere to go.</li>
+            <li>Send an event below and watch it travel across the diagram.</li>
+            <li>Break their server and watch the retries, duplicates and the dead-letter bin.</li>
+          </ol>
+        </div>
   <!-- The whiteboard: the system, drawn, with live traffic on it -->
-  <section class="board sk" id="board" aria-label="Live delivery diagram">
+  <section class="board" id="board" aria-label="Live delivery diagram">
     <svg viewBox="0 0 1060 262" role="img" aria-labelledby="board-desc">
       <desc id="board-desc">Events flow from your app through the API into a Postgres queue; workers send them to the customer's server, retry failures and move hopeless ones to the dead-letter bin.</desc>
       <!-- arrows -->
@@ -299,44 +390,9 @@
     </svg>
   </section>
 
-  <div class="grid">
-    <!-- left rail: what you can do to the system -->
-    <aside class="rail">
-      <section class="sk tint-lilac" id="auth-card" hidden>
-        <h2 id="auth-title">Log in</h2>
-        <p class="hint" id="invite-note" hidden>You've been invited to join an organization. Log in or create an account to accept.</p>
-        <div class="seg" id="auth-mode" role="group" aria-label="Log in or create an account">
-          <button type="button" data-m="login" aria-pressed="true">Log in</button>
-          <button type="button" data-m="signup" aria-pressed="false">Create account</button>
-        </div>
-        <form id="auth-form" style="display:grid;gap:10px" novalidate>
-          <label data-only="signup" hidden>Your name<input type="text" id="a-name" autocomplete="name"></label>
-          <label>Email<input type="text" id="a-email" autocomplete="username" inputmode="email"></label>
-          <label>Password<input type="password" id="a-pw" autocomplete="current-password"></label>
-          <label data-only="org" hidden>Organization name<input type="text" id="a-org" autocomplete="organization" placeholder="Acme Inc."></label>
-          <p class="hint" data-only="signup" hidden>At least 10 characters. A short sentence works well.</p>
-          <button class="btn primary" type="submit" id="auth-submit">Log in</button>
-          <p class="hint err" id="auth-err" role="alert" hidden></p>
-        </form>
-      </section>
 
-      <section class="sk tint-blue" id="org-card" hidden>
-        <h2 id="org-name">Organization</h2>
-        <p class="hint" id="org-who"></p>
-        <label id="org-switch-wrap" hidden>Switch organization<select id="org-switch"></select></label>
-        <div class="row">
-          <button class="btn" id="connect-test" title="Adds the bundled test server as an endpoint">Connect the test server</button>
-          <button class="btn" id="new-key" data-owner>Create API key</button>
-        </div>
-        <div id="key-box" hidden style="display:grid;gap:8px">
-          <p class="hint">Your servers send events with this key. It's shown once. Creating another one turns this one off.</p>
-          <div class="secret" id="key-value"></div>
-          <button class="btn sm" id="copy-key" style="justify-self:start">Copy key</button>
-        </div>
-        <p class="hint"><button class="btn quiet" id="logout">Log out</button></p>
-      </section>
-
-      <section class="sk tint-yellow">
+        <div class="two">
+      <section class="sk panel tint-yellow">
         <h2>Send events</h2>
         <label>Event type<input type="text" id="ev-type" value="order.paid"></label>
         <label>Payload<textarea id="ev-payload" spellcheck="false">{"order_id": 1042, "amount": 4999, "currency": "EUR"}</textarea></label>
@@ -348,8 +404,7 @@
         </div>
         <p class="hint" id="send-result">Five duplicates sent at the same moment still make one event.</p>
       </section>
-
-      <section class="sk tint-pink">
+      <section class="sk panel tint-pink">
         <h2>Break their server</h2>
         <div class="row presets" id="presets">
           <button class="btn sm" data-fail="0" data-lat="0">Healthy</button>
@@ -364,21 +419,16 @@
         <p class="hint">Workers give up waiting after 10 s. Past that, the server still handles the webhook but the worker sends it again, so it arrives twice. That's why receivers dedupe by <code>webhook-id</code>.</p>
         <p class="hint err" id="receiver-down" hidden>Can't reach the test server at <span id="rcv-url"></span>. Is <code>docker compose up</code> running?</p>
       </section>
-    </aside>
+        </div>
+        <div class="sheet-head" style="margin:30px 0 0">
+          <h3>What their server received</h3>
+          <div class="right"><button class="btn sm quiet" id="inbox-clear">Clear</button></div>
+        </div>
+        <ul class="notes" id="inbox"></ul>
+        <div class="empty" id="inbox-empty">Their server hasn't received anything yet.</div>
+      </section>
 
-    <!-- the notebook -->
-    <div>
-      <div class="tabs" role="tablist" aria-label="Views">
-        <button role="tab" id="tab-deliveries" aria-controls="p-deliveries" aria-selected="true">Deliveries</button>
-        <button role="tab" id="tab-events" aria-controls="p-events" aria-selected="false">Events</button>
-        <button role="tab" id="tab-charts" aria-controls="p-charts" aria-selected="false">Charts</button>
-        <button role="tab" id="tab-endpoints" aria-controls="p-endpoints" aria-selected="false">Endpoints</button>
-        <button role="tab" id="tab-verify" aria-controls="p-verify" aria-selected="false">Check a signature</button>
-        <button role="tab" id="tab-team" aria-controls="p-team" aria-selected="false">Team</button>
-      </div>
-
-      <!-- DELIVERIES -->
-      <section class="sheet" role="tabpanel" id="p-deliveries" aria-labelledby="tab-deliveries">
+      <section class="page" data-page="deliveries" hidden>
         <div class="sheet-head">
           <div class="seg" id="d-filter" role="group" aria-label="Show">
             <button data-f="" aria-pressed="true">All</button>
@@ -393,18 +443,12 @@
             <thead><tr><th>Status</th><th>Event</th><th class="num">Tries</th><th>Last answer</th><th>Next</th><th>Created</th></tr></thead>
             <tbody id="deliveries"></tbody>
           </table>
-          <div class="empty" id="deliveries-empty">Nothing sent yet. Start a demo, then send an event.</div>
+          <div class="empty" id="deliveries-empty">Nothing sent yet. Send an event from the <a href="/" data-link>overview</a>.</div>
         </div>
-        <div class="sheet-head" style="margin:26px 0 0">
-          <h3>What their server received</h3>
-          <div class="right"><button class="btn sm quiet" id="inbox-clear">Clear</button></div>
-        </div>
-        <ul class="notes" id="inbox"></ul>
-        <div class="empty" id="inbox-empty">Their server hasn't received anything yet.</div>
+
       </section>
 
-      <!-- EVENTS -->
-      <section class="sheet" role="tabpanel" id="p-events" aria-labelledby="tab-events" hidden>
+      <section class="page" data-page="events" hidden>
         <div class="sheet-head">
           <input type="search" id="ev-search" placeholder="Search by type, ID, key or anything in the payload" aria-label="Search events" style="max-width:460px">
           <div class="right"><span class="hint" id="ev-count"></span></div>
@@ -419,8 +463,7 @@
         <div class="row" style="justify-content:center;margin-top:12px"><button class="btn sm" id="ev-more" hidden>Show older events</button></div>
       </section>
 
-      <!-- CHARTS -->
-      <section class="sheet" role="tabpanel" id="p-charts" aria-labelledby="tab-charts" hidden>
+      <section class="page" data-page="charts" hidden>
         <div class="sheet-head">
           <h3>Delivery attempts</h3>
           <div class="right seg" id="win" role="group" aria-label="Time range">
@@ -441,9 +484,9 @@
         </details>
       </section>
 
-      <!-- ENDPOINTS -->
-      <section class="sheet" role="tabpanel" id="p-endpoints" aria-labelledby="tab-endpoints" hidden>
-        <div class="sheet-head"><h3>Where webhooks go</h3><span class="hint">health over the last hour</span></div>
+      <section class="page" data-page="endpoints" hidden>
+        <div class="sheet-head"><h3>Where webhooks go</h3><span class="hint">health over the last hour</span>
+          <div class="right"><button class="btn" data-connect-test>Connect the test server</button></div></div>
         <div class="scroll">
           <table>
             <thead><tr><th>URL</th><th>Success</th><th class="num">p50</th><th class="num">p95</th><th class="num">Tries</th><th>Last try</th><th></th></tr></thead>
@@ -461,8 +504,7 @@
         </div>
       </section>
 
-      <!-- VERIFY -->
-      <section class="sheet" role="tabpanel" id="p-verify" aria-labelledby="tab-verify" hidden>
+      <section class="page" data-page="signatures" hidden>
         <div class="verify">
           <div style="display:grid;gap:12px">
             <p class="hint">Paste a webhook here, or load the last one their server received, and check its signature right in your browser. Nothing is sent anywhere.</p>
@@ -499,8 +541,7 @@
         </div>
       </section>
 
-      <!-- TEAM -->
-      <section class="sheet" role="tabpanel" id="p-team" aria-labelledby="tab-team" hidden>
+      <section class="page" data-page="team" hidden>
         <div class="sheet-head"><h3>People in <span id="team-org"></span></h3></div>
         <div class="scroll">
           <table>
@@ -529,9 +570,37 @@
           <table><thead><tr><th>For</th><th>Role</th><th>Expires</th><th></th></tr></thead><tbody id="pending"></tbody></table>
         </div>
       </section>
+
+      <!-- SETTINGS -->
+      <section class="page" data-page="settings" hidden>
+        <div class="two">
+          <div class="sk panel tint-blue">
+            <h2>Organization</h2>
+            <dl><dt>Name</dt><dd id="set-org"></dd><dt>Your role</dt><dd id="set-role"></dd></dl>
+            <p class="hint" id="set-orgs"></p>
+          </div>
+          <div class="sk panel tint-lilac">
+            <h2>Your account</h2>
+            <dl><dt>Name</dt><dd id="set-name"></dd><dt>Email</dt><dd id="set-email"></dd></dl>
+            <div class="row"><button class="btn" data-logout>Log out</button></div>
+          </div>
+        </div>
+        <div class="sk panel tint-yellow" style="margin-top:24px;max-width:760px">
+          <h2>API key</h2>
+          <p class="hint">Your servers send events with an API key: <code>Authorization: Bearer &lt;key&gt;</code>. Keys are shown once and stored only as a hash.</p>
+          <div class="row" data-owner><button class="btn primary" id="new-key">Create API key</button>
+            <span class="hint">Creating a new key turns the old one off right away.</span></div>
+          <p class="hint" data-member>Only owners can create API keys. Ask an owner of this organization.</p>
+          <div id="key-box" hidden style="display:grid;gap:8px">
+            <div class="secret" id="key-value"></div>
+            <button class="btn sm" id="copy-key" style="justify-self:start">Copy key</button>
+            <pre id="key-curl"></pre>
+          </div>
+        </div>
+      </section>
     </div>
-  </div>
-</main>
+  </main>
+</div>
 
 <dialog id="detail" aria-labelledby="detail-title">
   <div class="inner">
@@ -576,7 +645,7 @@ function toast(msg, bad = false) {
 async function api(path, { method = "GET", body, headers = {} } = {}) {
   // Same-origin fetch sends the HttpOnly session cookie; no token ever touches JS.
   const r = await fetch(path, { method, body: body && JSON.stringify(body), headers: { "Content-Type": "application/json", ...headers } });
-  if (r.status === 401 && state.me && !path.startsWith("/v1/auth/")) { setMe(null); toast("Your session ended. Log in again.", true); }
+  if (r.status === 401 && state.me && !path.startsWith("/v1/auth/")) { history.replaceState(null, "", "/login"); setMe(null); toast("Your session ended. Log in again.", true); }
   const data = r.status === 204 ? null : await r.json().catch(() => null);
   if (!r.ok) {
     const d = data?.detail;
@@ -637,7 +706,7 @@ async function tailAttempts() {
   const q = state.lastAttemptAt ? `?after=${encodeURIComponent(state.lastAttemptAt)}&limit=200` : "?limit=1";
   const { data } = await api(`/v1/attempts${q}`);
   if (data.length) {
-    if (state.lastAttemptAt) data.slice(0, 40).reverse().forEach((a, i) => animateAttempt(a, i * 70 + Math.random() * 120));
+    if (state.lastAttemptAt && state.tab === "overview") data.slice(0, 40).reverse().forEach((a, i) => animateAttempt(a, i * 70 + Math.random() * 120));
     state.lastAttemptAt = data[0].created_at;
   } else if (!state.lastAttemptAt) state.lastAttemptAt = new Date().toISOString();
 }
@@ -645,32 +714,71 @@ async function tailAttempts() {
 /* ---------- people, organizations, sessions ---------- */
 function setMe(me) {
   state.me = me;
-  $("#auth-card").hidden = !!me; $("#org-card").hidden = !me;
-  $("#live").classList.toggle("on", !!me);
-  $("#live span").textContent = me ? "live" : "not logged in";
   state.lastAttemptAt = null; state.lastEvents = null; state.seen.clear();
-  if (!me) { renderDeliveries([]); $("#deliveries-empty").textContent = "Log in to see your deliveries."; return; }
-  $("#deliveries-empty").textContent = "Nothing sent yet. Connect the test server, then send an event.";
-  $("#org-name").textContent = me.org.name; $("#team-org").textContent = me.org.name;
-  $("#org-who").innerHTML = `Signed in as ${esc(me.name)} (${esc(me.email)}), <span class="hl role ${me.org.role}">${me.org.role}</span>.`;
-  $("#org-switch-wrap").hidden = me.orgs.length < 2;
-  $("#org-switch").innerHTML = me.orgs.map((o) => `<option value="${o.id}" ${o.id === me.org.id ? "selected" : ""}>${esc(o.name)} (${o.role})</option>`).join("");
-  $$("[data-owner]").forEach((el) => (el.hidden = me.org.role !== "owner"));
-  $("#key-box").hidden = true;
+  if (me) {
+    const owner = me.org.role === "owner";
+    $("#who-name").textContent = me.name;
+    $("#org-switch-wrap").hidden = me.orgs.length < 2;
+    $("#org-switch").innerHTML = me.orgs.map((o) => `<option value="${o.id}" ${o.id === me.org.id ? "selected" : ""}>${esc(o.name)}</option>`).join("");
+    $("#team-org").textContent = me.org.name;
+    $("#set-org").textContent = me.org.name; $("#set-role").innerHTML = `<span class="hl role ${me.org.role}">${me.org.role}</span>`;
+    $("#set-name").textContent = me.name; $("#set-email").textContent = me.email;
+    $("#set-orgs").textContent = me.orgs.length > 1 ? `You're in ${me.orgs.length} organizations. Switch between them at the top of the page.` : "";
+    $$("[data-owner]").forEach((el) => (el.hidden = !owner));
+    $$("[data-member]").forEach((el) => (el.hidden = owner));
+    $("#key-box").hidden = true;
+  } else renderDeliveries([]);
+  route();
+}
+
+/* ---------- router: real URLs, one file ---------- */
+const TITLES = { overview: "Overview", deliveries: "Deliveries", events: "Events", charts: "Charts", endpoints: "Endpoints",
+  signatures: "Signatures", team: "Team", settings: "Settings", login: "Log in", signup: "Create account" };
+function go(path) { history.pushState(null, "", path); route(); }
+function route() {
+  const path = location.pathname.replace(/\/+$/, "") || "/";
+  const authPath = path === "/login" || path === "/signup";
+  if (!state.me) {
+    if (!authPath) { history.replaceState(null, "", (state.invite ? "/signup" : "/login") + location.hash); return route(); }
+    $("#app-shell").hidden = true; $("#auth-page").hidden = false;
+    setAuthMode(path.slice(1));
+    document.title = `${TITLES[path.slice(1)]} | Hook_carrier`;
+    return;
+  }
+  if (authPath) { history.replaceState(null, "", "/"); return route(); }
+  const page = path === "/" ? "overview" : path.slice(1);
+  if (!TITLES[page]) { history.replaceState(null, "", "/"); return route(); }
+  $("#auth-page").hidden = true; $("#app-shell").hidden = false;
+  state.tab = page;
+  $$(".page").forEach((p) => (p.hidden = p.dataset.page !== page));
+  $$(".tabs a").forEach((a) => (a.id === `nav-${page}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  document.documentElement.style.setProperty("--sheet-tab", getComputedStyle($(`#nav-${page}`)).getPropertyValue("--tab"));
+  document.title = `${TITLES[page]} | Hook_carrier`;
+  scrollTo(0, 0);
   poll(true);
 }
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("a[data-link]");
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+  e.preventDefault(); go(a.getAttribute("href"));
+});
+addEventListener("popstate", route);
+
 function setAuthMode(mode) {
   state.authMode = mode;
   const signup = mode === "signup";
-  $$("#auth-mode button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.m === mode));
   $$('[data-only="signup"]').forEach((el) => (el.hidden = !signup));
   $$('[data-only="org"]').forEach((el) => (el.hidden = !signup || !!state.invite));
+  $("#invite-note").hidden = !state.invite;
   $("#auth-title").textContent = signup ? (state.invite ? "Create an account to join" : "Create your organization") : "Log in";
   $("#auth-submit").textContent = signup ? (state.invite ? "Create account and join" : "Create account") : (state.invite ? "Log in and join" : "Log in");
   $("#a-pw").autocomplete = signup ? "new-password" : "current-password";
+  const hash = state.invite ? `#invite=${encodeURIComponent(state.invite)}` : "";
+  $("#auth-other").innerHTML = signup
+    ? `Already have an account? <a href="/login${hash}" data-link>Log in</a>`
+    : `New here? <a href="/signup${hash}" data-link>Create an account</a>`;
   $("#auth-err").hidden = true;
 }
-$("#auth-mode").onclick = (e) => { const b = e.target.closest("button"); if (b) setAuthMode(b.dataset.m); };
 function clearInvite() { state.invite = null; history.replaceState(null, "", location.pathname); $("#invite-note").hidden = true; }
 $("#auth-form").onsubmit = (e) => {
   e.preventDefault();
@@ -689,6 +797,7 @@ $("#auth-form").onsubmit = (e) => {
       }
       const joined = !!state.invite; clearInvite();
       $("#a-pw").value = "";
+      history.replaceState(null, "", "/");
       setMe(me);
       toast(joined ? `You joined ${me.org.name}.` : `Welcome, ${me.name}.`);
     } catch (err) {
@@ -697,12 +806,13 @@ $("#auth-form").onsubmit = (e) => {
     }
   });
 };
+$$("[data-logout]").forEach((b) => (b.onclick = () => $("#logout").click()));
 $("#logout").onclick = (e) => busy(e.target, async () => {
-  await api("/v1/auth/logout", { method: "POST" }); setMe(null); toast("Logged out.");
+  await api("/v1/auth/logout", { method: "POST" }); history.replaceState(null, "", "/login"); setMe(null); toast("Logged out.");
 });
 $("#org-switch").onchange = (e) => api("/v1/auth/switch", { method: "POST", body: { org_id: e.target.value } })
   .then(({ data }) => { setMe(data); toast(`Now working in ${data.org.name}.`); }).catch((x) => toast(x.message, true));
-$("#connect-test").onclick = (e) => busy(e.target, async () => {
+async function connectTest(e) { return busy(e.target, async () => {
   needKey();
   const { data: ep } = await api("/v1/endpoints", { method: "POST", body: { url: DEMO_ENDPOINT, event_types: ["*"] } });
   localStorage.setItem("hc_secret", ep.secret); $("#v-secret").value = ep.secret;
@@ -710,10 +820,15 @@ $("#connect-test").onclick = (e) => busy(e.target, async () => {
   await receiver("/inbox", { method: "DELETE" }).catch(() => {});
   toast("Test server connected. Send an event and watch it travel.");
   poll(true);
-});
+}); }
+$$("[data-connect-test]").forEach((b) => (b.onclick = connectTest));
 $("#new-key").onclick = (e) => busy(e.target, async () => {
   const { data } = await api("/v1/org/api-key", { method: "POST" });
   $("#key-value").textContent = data.api_key; $("#key-box").hidden = false;
+  $("#key-curl").textContent = `curl -X POST ${location.origin}/v1/events \
+  -H "Authorization: Bearer ${data.api_key}" \
+  -H "Content-Type: application/json" \
+  -d '{"event_type": "order.paid", "payload": {"order_id": 1}}'`;
 });
 const copy = (text, what) => navigator.clipboard.writeText(text).then(() => toast(`${what} copied.`), () => toast("Couldn't copy. Select it instead.", true));
 $("#copy-key").onclick = () => copy($("#key-value").textContent, "API key");
@@ -747,7 +862,7 @@ $("#inv-role").onclick = (e) => {
 $("#inv-create").onclick = (e) => busy(e.target, async () => {
   const email = $("#inv-email").value.trim();
   const { data } = await api("/v1/org/invites", { method: "POST", body: { role: state.inviteRole, ...(email && { email }) } });
-  $("#inv-link").textContent = `${location.origin}/#invite=${data.token}`; $("#inv-link-box").hidden = false;
+  $("#inv-link").textContent = `${location.origin}/signup#invite=${data.token}`; $("#inv-link-box").hidden = false;
   $("#inv-email").value = ""; await loadTeam();
 });
 $("#copy-inv").onclick = () => copy($("#inv-link").textContent, "Invite link");
@@ -809,22 +924,6 @@ $("#fail").onchange = () => setChaos({ fail_rate: $("#fail").value / 100 });
 $("#lat").onchange = () => setChaos({ latency_ms: +$("#lat").value });
 $("#presets").onclick = (e) => { const b = e.target.closest("button"); if (b) setChaos({ fail_rate: +b.dataset.fail, latency_ms: +b.dataset.lat }); };
 $("#rcv-url").textContent = RECEIVER;
-
-/* ---------- tabs ---------- */
-function showTab(name) {
-  state.tab = name;
-  $$("[role=tab]").forEach((t) => t.setAttribute("aria-selected", t.id === `tab-${name}`));
-  $$("[role=tabpanel]").forEach((p) => (p.hidden = p.id !== `p-${name}`));
-  document.documentElement.style.setProperty("--sheet-tab", getComputedStyle($(`#tab-${name}`)).getPropertyValue("--tab"));
-  poll();
-}
-$(".tabs").onclick = (e) => { const t = e.target.closest("[role=tab]"); if (t) showTab(t.id.slice(4)); };
-$(".tabs").onkeydown = (e) => {
-  if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
-  const tabs = $$("[role=tab]"), i = tabs.indexOf(document.activeElement);
-  const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
-  next.focus(); showTab(next.id.slice(4));
-};
 
 /* ---------- deliveries ---------- */
 const STATUS = { delivered: ["delivered", "✓ delivered"], failed: ["failed", "✗ gave up"], retrying: ["retrying", "↻ retrying"], queued: ["queued", "… queued"] };
@@ -1170,14 +1269,17 @@ async function poll(force = false) {
   try {
     const q = new URLSearchParams({ limit: "100", ...(state.filter && { status: state.filter }) });
     const [{ data: s }, { data: rows }] = await Promise.all([api("/v1/stats"), api(`/v1/deliveries?${q}`), tailAttempts()]);
-    if (state.lastEvents != null && s.events > state.lastEvents)
+    if (state.lastEvents != null && s.events > state.lastEvents && state.tab === "overview")
       for (let i = 0; i < Math.min(s.events - state.lastEvents, 20); i++) launch(["app", "api", "queue"], INK, i * 90);
     state.lastEvents = s.events;
     for (const k of ["events", "pending", "delivered", "failed"]) $(`#n-${k}`).textContent = fmt(s[k]);
     $("#n-rate").textContent = fmt(s.attempts_last_minute);
     for (const k of ["pending", "delivered", "failed"]) $(`#c-${k}`).textContent = s[k] ? fmt(s[k]) : "";
     renderDeliveries(rows);
-    if (state.tab === "deliveries") await loadInbox();
+    if (state.tab === "overview") {
+      await loadInbox();
+      if (force) $("#getting-started").hidden = (await api("/v1/endpoints")).data.length > 0;
+    }
     if (state.tab === "events" && (force || ticks % 3 === 0) && !$("#ev-more").dataset.paged) await loadEvents();
     if (state.tab === "charts" && (force || ticks % 3 === 0)) await loadCharts();
     if (state.tab === "endpoints" && (force || ticks % 3 === 0)) await loadEndpoints();
@@ -1193,16 +1295,14 @@ $("#ev-search").addEventListener("input", () => delete $("#ev-more").dataset.pag
 $("#v-secret").value = localStorage.getItem("hc_secret") || "";
 showSnippet();
 receiver("/config").then((r) => r.json()).then(showChaos).catch(() => ($("#receiver-down").hidden = false));
-setAuthMode(state.invite ? "signup" : "login");
-$("#invite-note").hidden = !state.invite;
 api("/v1/auth/me").then(async ({ data }) => {
-  if (state.invite) { // already logged in: accept straight away
+  if (state.invite) { // already logged in: accept the invite straight away
     try { data = (await api("/v1/auth/accept-invite", { method: "POST", body: { token: state.invite } })).data; toast(`You joined ${data.org.name}.`); }
     catch (x) { toast(x.message, true); }
     clearInvite();
   }
   setMe(data);
-}).catch(() => { setMe(null); $("#auth-card").hidden = false; });
+}).catch(() => setMe(null));
 setInterval(() => { if (!document.hidden) poll(); }, 1000);
 </script>
 </body>

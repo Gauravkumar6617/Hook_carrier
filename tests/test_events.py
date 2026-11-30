@@ -125,3 +125,9 @@ async def test_oversized_payload_is_rejected(client, auth):
 async def test_health_endpoints(client):
     assert (await client.get("/healthz")).json() == {"status": "ok"}
     assert (await client.get("/readyz")).json() == {"status": "ready"}
+
+
+async def test_every_dashboard_page_serves_the_app(client):
+    for path in ["/", "/login", "/signup", "/deliveries", "/team", "/settings"]:
+        resp = await client.get(path)
+        assert resp.status_code == 200 and "<title>" in resp.text, path
