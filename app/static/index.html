@@ -146,7 +146,23 @@
   .tabs a[aria-current=page] { background: var(--tab); color: var(--ink); padding-bottom: 8px; }
   #nav-overview { --tab: var(--c-blue); } #nav-deliveries { --tab: var(--c-yellow); } #nav-events { --tab: var(--c-lilac); }
   #nav-charts { --tab: var(--c-green); } #nav-endpoints { --tab: var(--c-peach); } #nav-signatures { --tab: var(--c-teal); }
-  #nav-team { --tab: var(--c-pink); } #nav-settings { --tab: var(--c-grey); }
+  #nav-team { --tab: var(--c-pink); } #nav-settings { --tab: var(--c-grey); } #nav-assistant { --tab: #f6d8ff; }
+  /* Ask AI */
+  .chat { display: grid; gap: 18px; max-width: 920px; }
+  .chips { gap: 8px; } .chips .btn { font-weight: 400; font-size: 15px; }
+  .ai-log { list-style: none; padding: 0; margin: 0; display: grid; gap: 16px; }
+  .ai-log li { max-width: min(760px, 92%); font-size: 17px; }
+  .ai-log li.user { justify-self: end; background: #fff6a8; padding: 8px 16px 10px; transform: rotate(.4deg);
+    box-shadow: 0 6px 10px -6px rgba(30,43,74,.35); }
+  .ai-log li.bot { justify-self: start; background: #fdf7ff; border: 2px solid var(--ink); border-radius: var(--wobble); padding: 12px 18px; }
+  .ai-log li.bot p { margin: 0 0 8px; } .ai-log li.bot ul { margin: 0 0 8px; padding-left: 22px; }
+  .ai-log li.bot code { font-size: 13px; background: #f1ecf7; padding: 0 4px; border-radius: 4px; }
+  .lookups { font: 12.5px/1.5 var(--code); color: var(--pencil); margin-top: 8px; border-top: 1px dashed #d9cfe6; padding-top: 6px; }
+  .thinking { color: var(--pencil); }
+  .thinking::after { content: ""; animation: dots 1.2s steps(4) infinite; }
+  @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+  #ai-form textarea { flex: 1; min-height: 64px; font: 16px/1.4 var(--hand); }
+  .badge { display: inline-block; font-size: 13px; font-weight: 700; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: 10px 12px 9px 11px; margin: 2px 4px 0 0; background: #fff; }
   .tabs .count { font-weight: 400; color: var(--pencil); font-size: 15px; }
   .sheet { background: #fff; border: 2px solid var(--ink); border-radius: 4px 18px 16px 20px / 18px 6px 20px 14px; padding: 26px 22px 22px; min-height: 420px;
     box-shadow: inset 0 10px 0 var(--sheet-tab, var(--c-yellow)); }
@@ -322,6 +338,7 @@
       <a href="/charts" data-link id="nav-charts">Charts</a>
       <a href="/endpoints" data-link id="nav-endpoints">Endpoints</a>
       <a href="/signatures" data-link id="nav-signatures">Signatures</a>
+      <a href="/assistant" data-link id="nav-assistant">Ask AI</a>
       <a href="/team" data-link id="nav-team">Team</a>
       <a href="/settings" data-link id="nav-settings">Settings</a>
     </nav>
@@ -417,7 +434,7 @@
         <div class="slider"><span>Response delay</span><output id="lat-out">0 s</output>
           <input type="range" id="lat" min="0" max="15000" step="500" value="0" aria-label="Response delay"></div>
         <p class="hint">Workers give up waiting after 10 s. Past that, the server still handles the webhook but the worker sends it again, so it arrives twice. That's why receivers dedupe by <code>webhook-id</code>.</p>
-        <p class="hint err" id="receiver-down" hidden>Can't reach the test server at <span id="rcv-url"></span>. Is <code>docker compose up</code> running?</p>
+        <p class="hint err" id="receiver-down" hidden></p>
       </section>
         </div>
         <div class="sheet-head" style="margin:30px 0 0">
@@ -489,7 +506,7 @@
           <div class="right"><button class="btn" data-connect-test>Connect the test server</button></div></div>
         <div class="scroll">
           <table>
-            <thead><tr><th>URL</th><th>Success</th><th class="num">p50</th><th class="num">p95</th><th class="num">Tries</th><th>Last try</th><th></th></tr></thead>
+            <thead><tr><th>URL</th><th>Success</th><th>Circuit</th><th class="num">p50</th><th class="num">p95</th><th class="num">Tries</th><th>Last try</th><th></th></tr></thead>
             <tbody id="endpoints"></tbody>
           </table>
           <div class="empty" id="endpoints-empty">No endpoints yet: events are stored but sent nowhere.</div>
@@ -499,7 +516,7 @@
           <label>URL<input type="text" id="ep-url" placeholder="https://example.com/webhooks"></label>
           <label>Event types, comma separated (* for all)<input type="text" id="ep-types" value="*"></label>
           <div class="row"><button class="btn primary" id="ep-add">Add endpoint</button></div>
-          <p class="hint">Only https:// addresses on the public internet. Private and internal addresses are refused so nobody can aim webhooks at your own network. The local demo relaxes this for its test server.</p>
+          <p class="hint">Only https:// addresses on the public internet. Private and internal addresses are refused so nobody can aim webhooks at your own network. The bundled test server is the one exception.</p>
           <div id="secret-box" hidden><p class="hint">Signing secret for this endpoint. It's shown once, so copy it now:</p><div class="secret" id="secret"></div></div>
         </div>
       </section>
@@ -538,6 +555,32 @@
             <pre id="snippet"></pre>
             <div class="row"><button class="btn sm" id="copy-snippet">Copy code</button></div>
           </div>
+        </div>
+      </section>
+
+      <!-- ASK AI -->
+      <section class="page" data-page="assistant" hidden>
+        <div class="chat">
+          <div>
+            <h3>Ask about your deliveries</h3>
+            <p class="hint">It looks up your real deliveries, attempts and endpoint health, then explains what's happening and what to do. It can only read, never change anything.</p>
+          </div>
+          <div class="sk panel tint-yellow" id="ai-off" hidden>
+            <h2>The AI assistant is off</h2>
+            <p class="hint">Add your Anthropic API key to <code>.env</code> as <code>ANTHROPIC_API_KEY=...</code>, then run <code>docker compose up -d</code>. On Render, set it in the service's environment.</p>
+          </div>
+          <div class="row chips" id="ai-chips">
+            <button class="btn sm">Why are deliveries failing?</button>
+            <button class="btn sm">Which endpoint is slowest, and is it getting worse?</button>
+            <button class="btn sm">What happened in the last 10 minutes?</button>
+            <button class="btn sm">What's in the dead-letter queue, and should I replay it?</button>
+          </div>
+          <ol class="ai-log" id="ai-log" aria-live="polite"></ol>
+          <form id="ai-form" class="row" style="align-items:flex-end">
+            <textarea id="ai-input" placeholder="Ask anything about your deliveries" aria-label="Your question"></textarea>
+            <div style="display:grid;gap:6px"><button class="btn primary" id="ai-send">Ask</button>
+              <button type="button" class="btn quiet" id="ai-new">Start over</button></div>
+          </form>
         </div>
       </section>
 
@@ -605,9 +648,47 @@
 <dialog id="detail" aria-labelledby="detail-title">
   <div class="inner">
     <div class="row"><h2 id="detail-title" style="flex:1">Delivery</h2>
+      <button class="btn sm" id="detail-ask" hidden>Ask AI about this</button>
       <button class="btn sm" id="detail-retry" hidden>Retry now</button>
       <button class="btn sm" id="detail-close">Close</button></div>
     <div id="detail-body" style="display:grid;gap:14px"></div>
+  </div>
+</dialog>
+<dialog id="ep-dialog" aria-labelledby="ep-title">
+  <div class="inner">
+    <div class="row"><h2 id="ep-title" style="flex:1">Endpoint settings</h2><button class="btn sm" id="ep-close">Close</button></div>
+    <p class="hint"><code id="ep-url-show"></code></p>
+    <div class="row"><span class="hint">Sending is</span>
+      <div class="seg" id="ep-status" role="group" aria-label="Status"><button data-s="active">on</button><button data-s="paused">paused</button></div>
+      <span class="hint" id="ep-circuit"></span><button class="btn sm" id="ep-reset" hidden>Close the circuit now</button></div>
+    <label>Event types, comma separated (* for all)<input type="text" id="ep-e-types"></label>
+    <label>Rate limit: most requests per second (empty for no limit)<input type="text" id="ep-rate" inputmode="numeric" placeholder="no limit"></label>
+    <label>Filter: only send events matching all of these (empty to send everything)
+      <textarea id="ep-filter" spellcheck="false" placeholder='[{"path": "data.amount", "op": "gte", "value": 1000}]'></textarea></label>
+    <p class="hint" style="margin-top:-8px">Paths look inside the body: <code>type</code>, <code>data.amount</code>, <code>data.user.id</code>. Operators: eq, neq, gt, gte, lt, lte, contains, exists.</p>
+    <label>Body template (empty to send the standard body)
+      <textarea id="ep-transform" spellcheck="false" placeholder='{"text": "Order {{data.order_id}} paid: {{data.amount}}"}'></textarea></label>
+    <p class="hint" style="margin-top:-8px"><code>{{data.amount}}</code> fills in a value. A string that's only a placeholder keeps the value's type.</p>
+    <div class="row"><button class="btn primary" id="ep-save">Save</button><span class="err" id="ep-err" role="alert"></span></div>
+    <div>
+      <h3>Try it on a sample event</h3>
+      <div class="row" style="align-items:stretch;margin-top:6px">
+        <input type="text" id="ep-try-type" aria-label="Sample event type" style="max-width:180px">
+        <textarea id="ep-try-payload" spellcheck="false" aria-label="Sample payload" style="min-height:44px;flex:1"></textarea>
+        <button class="btn" id="ep-try">Try it</button></div>
+      <div id="ep-try-out" hidden style="margin-top:8px"><p id="ep-try-verdict"></p><pre id="ep-try-body"></pre></div>
+    </div>
+    <div>
+      <h3>Rotate the signing secret</h3>
+      <p class="hint">Webhooks get signed with both the new and the old secret until the overlap ends, so the receiving server can switch over whenever it's ready.</p>
+      <div class="row"><label class="inline-label">Overlap in hours<input type="text" id="ep-overlap" value="24" inputmode="decimal" style="width:80px"></label>
+        <button class="btn" id="ep-rotate">Rotate secret</button></div>
+      <div id="ep-rotated" hidden style="display:grid;gap:8px;margin-top:8px">
+        <div class="secret" id="ep-new-secret"></div>
+        <p class="hint" id="ep-rotated-note"></p>
+        <button class="btn sm" id="ep-give-secret" style="justify-self:start" hidden>Give the test server the new secret</button>
+      </div>
+    </div>
   </div>
 </dialog>
 <div id="tip" role="presentation"></div>
@@ -615,8 +696,7 @@
 
 <script>
 "use strict";
-const RECEIVER = `${location.protocol}//${location.hostname}:9000`;
-const DEMO_ENDPOINT = "http://receiver:9000/webhook"; // how the worker reaches it on the Docker network
+let CONFIG = { demo_receiver_url: "", receiver_public_url: "", assistant_enabled: false }; // from /v1/config
 const SVGNS = "http://www.w3.org/2000/svg";
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $ = (s) => document.querySelector(s);
@@ -653,7 +733,26 @@ async function api(path, { method = "GET", body, headers = {} } = {}) {
   }
   return { data, headers: r.headers, status: r.status };
 }
-const receiver = (path, opts = {}) => fetch(RECEIVER + path, { headers: { "Content-Type": "application/json" }, ...opts });
+// The test server keeps a separate inbox and settings per key; the key is the last part of
+// this organization's test-server endpoint URL.
+const receiver = (path, opts = {}) => state.rcvKey
+  ? fetch(`${CONFIG.receiver_public_url}${path}/${state.rcvKey}`, { headers: { "Content-Type": "application/json" }, ...opts })
+  : Promise.reject(new Error("Connect the test server first."));
+const secretKey = () => `hc_secret_${state.me?.org.id}`;
+const isTestServer = (url) => !!CONFIG.demo_receiver_url && url.startsWith(CONFIG.demo_receiver_url + "/");
+async function refreshTestServer() {
+  const { data } = await api("/v1/endpoints");
+  const ep = data.find((e) => isTestServer(e.url));
+  state.rcvKey = ep ? ep.url.slice(CONFIG.demo_receiver_url.length + 1) : null;
+  $("#getting-started").hidden = !!ep;
+  await loadChaos();
+}
+async function loadChaos() {
+  const down = $("#receiver-down");
+  if (!state.rcvKey) { down.textContent = "Connect the test server to use these controls."; down.hidden = false; return; }
+  try { showChaos(await (await receiver("/config")).json()); down.hidden = true; }
+  catch { down.textContent = "Can't reach the test server. Is it running?"; down.hidden = false; }
+}
 async function busy(btn, fn) {
   btn.disabled = true;
   try { await fn(); } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
@@ -727,12 +826,15 @@ function setMe(me) {
     $$("[data-owner]").forEach((el) => (el.hidden = !owner));
     $$("[data-member]").forEach((el) => (el.hidden = owner));
     $("#key-box").hidden = true;
+    $("#v-secret").value = localStorage.getItem(secretKey()) || "";
+    state.rcvKey = null; refreshTestServer().catch(() => {});
+    state.ai = []; renderAi();
   } else renderDeliveries([]);
   route();
 }
 
 /* ---------- router: real URLs, one file ---------- */
-const TITLES = { overview: "Overview", deliveries: "Deliveries", events: "Events", charts: "Charts", endpoints: "Endpoints",
+const TITLES = { overview: "Overview", deliveries: "Deliveries", events: "Events", charts: "Charts", endpoints: "Endpoints", assistant: "Ask AI",
   signatures: "Signatures", team: "Team", settings: "Settings", login: "Log in", signup: "Create account" };
 function go(path) { history.pushState(null, "", path); route(); }
 function route() {
@@ -814,8 +916,11 @@ $("#org-switch").onchange = (e) => api("/v1/auth/switch", { method: "POST", body
   .then(({ data }) => { setMe(data); toast(`Now working in ${data.org.name}.`); }).catch((x) => toast(x.message, true));
 async function connectTest(e) { return busy(e.target, async () => {
   needKey();
-  const { data: ep } = await api("/v1/endpoints", { method: "POST", body: { url: DEMO_ENDPOINT, event_types: ["*"] } });
-  localStorage.setItem("hc_secret", ep.secret); $("#v-secret").value = ep.secret;
+  if (!CONFIG.demo_receiver_url) throw new Error("This deployment has no test server.");
+  const key = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const { data: ep } = await api("/v1/endpoints", { method: "POST", body: { url: `${CONFIG.demo_receiver_url}/${key}`, event_types: ["*"] } });
+  state.rcvKey = key; $("#getting-started").hidden = true;
+  localStorage.setItem(secretKey(), ep.secret); $("#v-secret").value = ep.secret;
   await receiver("/config", { method: "PUT", body: JSON.stringify({ secret: ep.secret }) }).catch(() => {});
   await receiver("/inbox", { method: "DELETE" }).catch(() => {});
   toast("Test server connected. Send an event and watch it travel.");
@@ -916,14 +1021,13 @@ async function setChaos(cfg) {
   try {
     const r = await receiver("/config", { method: "PUT", body: JSON.stringify(cfg) });
     showChaos(await r.json()); $("#receiver-down").hidden = true;
-  } catch { $("#receiver-down").hidden = false; }
+  } catch (e) { $("#receiver-down").textContent = e.message; $("#receiver-down").hidden = false; }
 }
 $("#fail").oninput = () => ($("#fail-out").textContent = `${$("#fail").value}%`);
 $("#lat").oninput = () => ($("#lat-out").textContent = `${($("#lat").value / 1000).toFixed(1).replace(".0", "")} s`);
 $("#fail").onchange = () => setChaos({ fail_rate: $("#fail").value / 100 });
 $("#lat").onchange = () => setChaos({ latency_ms: +$("#lat").value });
 $("#presets").onclick = (e) => { const b = e.target.closest("button"); if (b) setChaos({ fail_rate: +b.dataset.fail, latency_ms: +b.dataset.lat }); };
-$("#rcv-url").textContent = RECEIVER;
 
 /* ---------- deliveries ---------- */
 const STATUS = { delivered: ["delivered", "✓ delivered"], failed: ["failed", "✗ gave up"], retrying: ["retrying", "↻ retrying"], queued: ["queued", "… queued"] };
@@ -985,13 +1089,56 @@ $("#detail-retry").onclick = (e) => busy(e.target, async () => {
   toast("Retrying it now."); await openDetail(state.detailId); poll();
 });
 
+/* ---------- Ask AI ---------- */
+const inline = (t) => t.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
+function md(text) { // tiny, safe: escape first, then a few markdown bits
+  let html = "", list = false;
+  for (const line of esc(text).split("\n")) {
+    const item = line.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/), head = line.match(/^#{1,4}\s+(.*)/);
+    if (item) { if (!list) { html += "<ul>"; list = true; } html += `<li>${inline(item[1])}</li>`; continue; }
+    if (list) { html += "</ul>"; list = false; }
+    if (head) html += `<p><strong>${inline(head[1])}</strong></p>`;
+    else if (line.trim()) html += `<p>${inline(line)}</p>`;
+  }
+  return html + (list ? "</ul>" : "");
+}
+function renderAi(thinking = false) {
+  $("#ai-off").hidden = CONFIG.assistant_enabled;
+  $("#ai-chips").hidden = !CONFIG.assistant_enabled || (state.ai || []).length > 0;
+  $("#ai-send").disabled = !CONFIG.assistant_enabled || thinking;
+  $("#detail-ask").hidden = !CONFIG.assistant_enabled;
+  $("#ai-log").innerHTML = (state.ai || []).map((m) => m.role === "user"
+    ? `<li class="user">${esc(m.content)}</li>`
+    : `<li class="bot">${md(m.content)}${m.lookups?.length ? `<div class="lookups">looked at: ${esc(m.lookups.join(", "))}</div>` : ""}</li>`).join("")
+    + (thinking ? `<li class="bot thinking">Looking through your deliveries</li>` : "");
+}
+async function askAi(question) {
+  question = question.trim(); if (!question || !CONFIG.assistant_enabled) return;
+  state.ai = [...(state.ai || []), { role: "user", content: question }];
+  $("#ai-input").value = ""; renderAi(true);
+  try {
+    const { data } = await api("/v1/assistant", { method: "POST", body: { messages: state.ai.slice(-20).map(({ role, content }) => ({ role, content })) } });
+    state.ai.push({ role: "assistant", content: data.reply, lookups: data.lookups });
+  } catch (x) { state.ai.pop(); $("#ai-input").value = question; toast(x.message, true); }
+  renderAi();
+  $("#ai-log").lastElementChild?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+$("#ai-form").onsubmit = (e) => { e.preventDefault(); askAi($("#ai-input").value); };
+$("#ai-input").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); askAi(e.target.value); } };
+$("#ai-chips").onclick = (e) => { const b = e.target.closest("button"); if (b) askAi(b.textContent); };
+$("#ai-new").onclick = () => { state.ai = []; renderAi(); $("#ai-input").focus(); };
+$("#detail-ask").onclick = () => {
+  const id = state.detailId; $("#detail").close(); go("/assistant");
+  askAi(`What happened to delivery ${id}? Explain why it ended up the way it did and what I should do.`);
+};
+
 /* ---------- receiver inbox ---------- */
 let inbox = [];
 async function loadInbox() {
-  try {
-    inbox = await (await receiver("/inbox")).json();
-    $("#receiver-down").hidden = true;
-  } catch { $("#receiver-down").hidden = false; return; }
+  if (!state.rcvKey) { inbox = []; $("#inbox").innerHTML = ""; $("#inbox-empty").hidden = false;
+    $("#inbox-empty").textContent = "Connect the test server to see what it receives."; return; }
+  try { inbox = await (await receiver("/inbox")).json(); } catch { return; }
+  $("#inbox-empty").textContent = "Their server hasn't received anything yet.";
   $("#inbox-empty").hidden = inbox.length > 0;
   $("#inbox").innerHTML = inbox.slice(0, 24).map((m) => `
     <li class="${m.status >= 300 ? "bad" : ""}">
@@ -1164,19 +1311,100 @@ async function loadEndpoints() {
   $("#endpoints").innerHTML = data.map((h) => {
     const rate = h.attempts ? h.successes / h.attempts : null;
     const cls = rate == null ? "" : rate >= .95 ? "" : rate >= .7 ? "mid" : "low";
+    const open = h.circuit_open_until && new Date(h.circuit_open_until) > Date.now();
+    const circuit = open ? `<span class="hl st failed">paused, retrying in ${Math.max(0, Math.round((new Date(h.circuit_open_until) - Date.now()) / 1000))}s</span>`
+      : h.circuit_open_until ? `<span class="hl st retrying">sending a test request</span>`
+      : h.consecutive_failures ? `<span class="hint">${h.consecutive_failures} failed in a row</span>` : `<span class="hint">ok</span>`;
+    const badges = [h.status === "paused" && `<span class="badge">paused</span>`,
+      h.rate_limit_per_second && `<span class="badge">max ${h.rate_limit_per_second}/s</span>`,
+      h.has_filter && `<span class="badge">filter</span>`, h.has_transform && `<span class="badge">template</span>`,
+      isTestServer(h.url) && `<span class="badge" style="background:var(--c-peach)">test server</span>`].filter(Boolean).join("");
     return `<tr>
-      <td><code>${esc(h.url)}</code><br><span class="hint">${esc(h.event_types.join(", "))}</span></td>
+      <td><code>${esc(h.url)}</code><br><span class="hint">${esc(h.event_types.join(", "))}</span> ${badges}</td>
       <td>${rate == null ? `<span class="hint">no tries yet</span>`
         : `<span class="meter ${cls}" role="img" aria-label="${Math.round(rate * 100)}% delivered"><i style="width:${rate * 100}%"></i></span> ${Math.round(rate * 100)}%`}</td>
+      <td>${circuit}</td>
       <td class="num">${ms(h.p50_ms)}</td><td class="num">${ms(h.p95_ms)}</td><td class="num">${fmt(h.attempts)}</td>
       <td class="hint">${h.last_attempt_at ? ago(h.last_attempt_at) : "never"}</td>
-      <td><button class="btn sm" data-del="${h.id}">Delete</button></td></tr>`;
+      <td style="white-space:nowrap"><button class="btn sm" data-edit="${h.id}">Settings</button> <button class="btn sm" data-del="${h.id}">Delete</button></td></tr>`;
   }).join("");
 }
 $("#endpoints").onclick = (e) => {
+  const edit = e.target.closest("[data-edit]");
+  if (edit) return openEndpoint(edit.dataset.edit).catch((x) => toast(x.message, true));
   const b = e.target.closest("[data-del]"); if (!b) return;
-  busy(b, async () => { await api(`/v1/endpoints/${b.dataset.del}`, { method: "DELETE" }); toast("Endpoint deleted."); await loadEndpoints(); });
+  busy(b, async () => { await api(`/v1/endpoints/${b.dataset.del}`, { method: "DELETE" }); toast("Endpoint deleted."); await loadEndpoints(); await refreshTestServer(); });
 };
+
+/* endpoint settings dialog */
+let editing = null;
+const pretty = (v) => (v == null ? "" : JSON.stringify(v, null, 2));
+function parseJson(text, what) {
+  if (!text.trim()) return null;
+  try { return JSON.parse(text); } catch { throw new Error(`${what} isn't valid JSON.`); }
+}
+function fillEndpoint(ep) {
+  editing = ep;
+  $("#ep-url-show").textContent = ep.url;
+  $$("#ep-status button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.s === ep.status));
+  const open = ep.circuit_open_until && new Date(ep.circuit_open_until) > Date.now();
+  $("#ep-circuit").textContent = open ? `Circuit open after ${ep.consecutive_failures} failures in a row; sending resumes at ${clock(ep.circuit_open_until)}.`
+    : ep.consecutive_failures ? `${ep.consecutive_failures} failures in a row.` : "";
+  $("#ep-reset").hidden = !ep.circuit_open_until && !ep.consecutive_failures;
+  $("#ep-e-types").value = ep.event_types.join(", ");
+  $("#ep-rate").value = ep.rate_limit_per_second ?? "";
+  $("#ep-filter").value = pretty(ep.filter); $("#ep-transform").value = pretty(ep.transform);
+  $("#ep-err").textContent = "";
+}
+async function openEndpoint(id) {
+  fillEndpoint((await api(`/v1/endpoints/${id}`)).data);
+  $("#ep-try-type").value = $("#ev-type").value; $("#ep-try-payload").value = $("#ev-payload").value;
+  $("#ep-try-out").hidden = true; $("#ep-rotated").hidden = true;
+  $("#ep-dialog").showModal();
+}
+async function patchEndpoint(body, done) {
+  const { data } = await api(`/v1/endpoints/${editing.id}`, { method: "PATCH", body });
+  fillEndpoint(data); toast(done); loadEndpoints().catch(() => {});
+}
+$("#ep-close").onclick = () => $("#ep-dialog").close();
+$("#ep-status").onclick = (e) => { const b = e.target.closest("button"); if (b) busy(b, () => patchEndpoint({ status: b.dataset.s }, b.dataset.s === "paused" ? "Sending paused." : "Sending resumed.")); };
+$("#ep-reset").onclick = (e) => busy(e.target, () => patchEndpoint({ reset_circuit: true }, "Circuit closed. Sending resumes now."));
+$("#ep-save").onclick = (e) => busy(e.target, async () => {
+  $("#ep-err").textContent = "";
+  try {
+    const rate = $("#ep-rate").value.trim();
+    if (rate && !/^\d+$/.test(rate)) throw new Error("The rate limit must be a whole number.");
+    await patchEndpoint({
+      event_types: $("#ep-e-types").value.split(",").map((x) => x.trim()).filter(Boolean),
+      rate_limit_per_second: rate ? +rate : null,
+      filter: parseJson($("#ep-filter").value, "The filter"),
+      transform: parseJson($("#ep-transform").value, "The template"),
+    }, "Settings saved.");
+  } catch (x) { $("#ep-err").textContent = x.message; }
+});
+$("#ep-try").onclick = (e) => busy(e.target, async () => {
+  const payload = parseJson($("#ep-try-payload").value, "The sample payload") ?? {};
+  const { data } = await api(`/v1/endpoints/${editing.id}/preview`, { method: "POST", body: { event_type: $("#ep-try-type").value.trim(), payload } });
+  $("#ep-try-verdict").innerHTML = data.matches ? `<span class="hl st delivered">✓ would be sent</span> with this body:`
+    : `<span class="hl st failed">✗ would be skipped</span> (not subscribed, or the filter doesn't match). The body would have been:`;
+  $("#ep-try-body").textContent = JSON.stringify(data.body, null, 2); $("#ep-try-out").hidden = false;
+});
+$("#ep-rotate").onclick = (e) => busy(e.target, async () => {
+  const hours = Number($("#ep-overlap").value);
+  if (!(hours >= 0)) throw new Error("The overlap must be a number of hours.");
+  const { data } = await api(`/v1/endpoints/${editing.id}/rotate-secret`, { method: "POST", body: { overlap_hours: hours } });
+  fillEndpoint(data);
+  $("#ep-new-secret").textContent = data.secret; $("#ep-rotated").hidden = false;
+  $("#ep-rotated-note").textContent = `Shown once. Until ${new Date(data.old_secret_expires_at).toLocaleString()}, webhooks carry both signatures.`;
+  $("#ep-give-secret").hidden = !isTestServer(data.url);
+  $("#ep-give-secret").dataset.secret = data.secret;
+});
+$("#ep-give-secret").onclick = (e) => busy(e.target, async () => {
+  const secret = e.target.dataset.secret;
+  await receiver("/config", { method: "PUT", body: JSON.stringify({ secret }) });
+  localStorage.setItem(secretKey(), secret); $("#v-secret").value = secret;
+  toast("The test server now checks the new secret.");
+});
 $("#ep-add").onclick = (e) => busy(e.target, async () => {
   needKey();
   const types = $("#ep-types").value.split(",").map((s) => s.trim()).filter(Boolean);
@@ -1194,10 +1422,10 @@ async function signWith(secret, id, ts, body) {
 $("#v-load").onclick = (e) => busy(e.target, async () => {
   await loadInbox();
   const m = inbox.find((x) => x.headers?.["webhook-signature"]);
-  if (!m) throw new Error("Their server hasn't received a webhook yet. Connect the test server and send an event.");
+  if (!m) throw new Error("The test server hasn't received a webhook yet. Connect it and send an event.");
   $("#v-id").value = m.headers["webhook-id"]; $("#v-ts").value = m.headers["webhook-timestamp"];
   $("#v-sig").value = m.headers["webhook-signature"]; $("#v-body").value = m.body;
-  $("#v-secret").value ||= localStorage.getItem("hc_secret") || "";
+  $("#v-secret").value ||= localStorage.getItem(secretKey()) || "";
   $("#v-check").click();
 });
 $("#v-tamper").onclick = () => {
@@ -1278,7 +1506,7 @@ async function poll(force = false) {
     renderDeliveries(rows);
     if (state.tab === "overview") {
       await loadInbox();
-      if (force) $("#getting-started").hidden = (await api("/v1/endpoints")).data.length > 0;
+      if (force) await refreshTestServer();
     }
     if (state.tab === "events" && (force || ticks % 3 === 0) && !$("#ev-more").dataset.paged) await loadEvents();
     if (state.tab === "charts" && (force || ticks % 3 === 0)) await loadCharts();
@@ -1292,10 +1520,8 @@ async function poll(force = false) {
 $("#ev-more").addEventListener("click", () => ($("#ev-more").dataset.paged = "1"));
 $("#ev-search").addEventListener("input", () => delete $("#ev-more").dataset.paged);
 
-$("#v-secret").value = localStorage.getItem("hc_secret") || "";
 showSnippet();
-receiver("/config").then((r) => r.json()).then(showChaos).catch(() => ($("#receiver-down").hidden = false));
-api("/v1/auth/me").then(async ({ data }) => {
+fetch("/v1/config").then((r) => r.json()).catch(() => CONFIG).then((cfg) => { CONFIG = cfg; return api("/v1/auth/me"); }).then(async ({ data }) => {
   if (state.invite) { // already logged in: accept the invite straight away
     try { data = (await api("/v1/auth/accept-invite", { method: "POST", body: { token: state.invite } })).data; toast(`You joined ${data.org.name}.`); }
     catch (x) { toast(x.message, true); }

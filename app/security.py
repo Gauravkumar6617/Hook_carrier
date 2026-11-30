@@ -3,6 +3,7 @@ import base64
 import hashlib
 import hmac
 import ipaddress
+import re
 import secrets
 import socket
 from dataclasses import dataclass
@@ -158,7 +159,11 @@ async def check_destination(url: str) -> None:
     change after creation. ALLOW_INSECURE_ENDPOINTS=true (local demo only) permits
     http:// and private addresses, e.g. the mock receiver on the Docker network.
     """
-    allow_insecure = get_settings().allow_insecure_endpoints
+    settings = get_settings()
+    demo = settings.demo_receiver_url
+    if demo and re.fullmatch(re.escape(demo) + r"/[A-Za-z0-9_-]{8,64}", url):
+        return  # the bundled test server, at exactly its own address
+    allow_insecure = settings.allow_insecure_endpoints
     parts = urlsplit(url)
     if parts.scheme != "https" and not (allow_insecure and parts.scheme == "http"):
         raise UnsafeDestination("Endpoint URL must use https://")

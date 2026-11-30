@@ -1,5 +1,7 @@
+import os
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,8 +14,21 @@ class Settings(BaseSettings):
     max_payload_bytes: int = 256 * 1024
     admin_token: str = "change-me"
 
-    # Local demo only: lets endpoints use http:// and private IPs (the mock receiver).
+    # Local development only: lets endpoints use http:// and private IPs.
     allow_insecure_endpoints: bool = False
+
+    # The bundled test server. DEMO_RECEIVER_URL is how the worker reaches it (it's exempt
+    # from the SSRF check, exactly that address plus a per-tenant key and nothing else);
+    # RECEIVER_PUBLIC_URL is how the browser reaches it.
+    demo_receiver_url: str = ""
+    receiver_public_url: str = "http://localhost:9000"
+    # Single-process mode for free hosting: run the worker and the test server inside the API.
+    embedded_worker: bool = False
+    embed_receiver: bool = False
+
+    # AI delivery debugger: off unless a key is set.
+    anthropic_api_key: str | None = None
+    assistant_questions_per_hour: int = 30
 
     # Delivery worker
     max_attempts: int = 8
@@ -21,6 +36,23 @@ class Settings(BaseSettings):
     worker_batch_size: int = 20
     lease_seconds: int = 30  # a crashed worker's deliveries become due again after this
     request_timeout_seconds: float = 10.0
+    # Circuit breaker: after this many failures in a row, pause the endpoint for the
+    # cooldown, then let one probe through; success closes it, failure re-opens it.
+    circuit_failure_threshold: int = 10
+    circuit_cooldown_seconds: int = 30
+
+
+    @model_validator(mode="after")
+    def _derive(self) -> "Settings":
+        # Hosts hand out postgres:// URLs; SQLAlchemy's async driver needs this scheme.
+        for prefix in ("postgres://", "postgresql://"):
+            if self.database_url.startswith(prefix):
+                self.database_url = "postgresql+asyncpg://" + self.database_url[len(prefix):]
+        if self.embed_receiver:
+            port = os.environ.get("PORT", "8000")
+            self.demo_receiver_url = self.demo_receiver_url or f"http://127.0.0.1:{port}/receiver/webhook"
+            self.receiver_public_url = "/receiver"
+        return self
 
 
 @lru_cache

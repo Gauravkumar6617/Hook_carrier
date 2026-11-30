@@ -1,44 +1,50 @@
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import func, literal, select
-from sqlalchemy.dialects.postgresql import UUID, insert
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import App, Delivery, Endpoint, Event
+from app.rules import envelope, matches
 
 
-def _fan_out(event: Event):
-    """INSERT one delivery per active endpoint subscribed to this event type."""
-    return insert(Delivery).from_select(
-        ["app_id", "event_id", "endpoint_id"],
-        select(
-            literal(event.app_id, UUID(as_uuid=True)),
-            literal(event.id, UUID(as_uuid=True)),
-            Endpoint.id,
-        ).where(
+async def fan_out(session: AsyncSession, event: Event, resend: bool = False) -> int:
+    """Insert one delivery per active endpoint that subscribes to this event and whose
+    filter matches it. With resend=True, existing deliveries restart with fresh attempts.
+    Returns how many deliveries were queued.
+    """
+    candidates = await session.execute(
+        select(Endpoint.id, Endpoint.filter).where(
             Endpoint.app_id == event.app_id,
             Endpoint.status == "active",
             Endpoint.event_types.overlap([event.event_type, "*"]),
-        ),
+        )
     )
+    env = envelope(event.event_type, event.created_at.isoformat(), event.payload)
+    ids = [endpoint_id for endpoint_id, rules in candidates if matches(rules, env)]
+    if not ids:
+        return 0
+    stmt = insert(Delivery).values(
+        [{"app_id": event.app_id, "event_id": event.id, "endpoint_id": i} for i in ids]
+    )
+    if resend:
+        stmt = stmt.on_conflict_do_update(
+            constraint="uq_deliveries_event_endpoint",
+            set_={"status": "pending", "attempts": 0, "next_attempt_at": func.now(),
+                  "updated_at": func.now()},
+        )
+    else:
+        stmt = stmt.on_conflict_do_nothing(constraint="uq_deliveries_event_endpoint")
+    await session.execute(stmt)
+    return len(ids)
 
 
 async def resend_event(session: AsyncSession, event: Event) -> int:
-    """Deliver an event again to every endpoint that matches it now.
-
-    Existing deliveries restart with fresh attempts; endpoints added since the event
-    was first sent get a new delivery. Returns how many deliveries were queued.
-    """
-    stmt = _fan_out(event)
-    stmt = stmt.on_conflict_do_update(
-        constraint="uq_deliveries_event_endpoint",
-        set_={"status": "pending", "attempts": 0, "next_attempt_at": func.now(),
-              "updated_at": func.now()},
-    )
-    result = await session.execute(stmt)
+    """Deliver an event again to every endpoint that matches it now."""
+    queued = await fan_out(session, event, resend=True)
     await session.commit()
-    return result.rowcount
+    return queued
 
 
 class IdempotencyConflict(Exception):
@@ -80,7 +86,7 @@ async def ingest_event(
 
     event = await session.scalar(stmt)
     if event is not None:
-        await session.execute(_fan_out(event))
+        await fan_out(session, event)
         await session.commit()
         return IngestResult(event=event, replayed=False)
 

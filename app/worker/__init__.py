@@ -12,7 +12,7 @@ import logging
 import random
 import time
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from sqlalchemy import func, select, text, update
@@ -20,6 +20,7 @@ from sqlalchemy import func, select, text, update
 from app.config import get_settings
 from app.db import SessionLocal
 from app.models import Attempt, Delivery, Endpoint, Event
+from app.rules import envelope, render
 from app.security import UnsafeDestination, check_destination
 from app.signing import sign
 
@@ -30,12 +31,56 @@ CLAIM = text("""
        SET attempts = attempts + 1,
            next_attempt_at = now() + make_interval(secs => :lease),
            updated_at = now()
-     WHERE id IN (SELECT id FROM deliveries
-                   WHERE status = 'pending' AND next_attempt_at <= now()
-                   ORDER BY next_attempt_at
+     WHERE id IN (SELECT d.id FROM deliveries d
+                   WHERE d.status = 'pending' AND d.next_attempt_at <= now()
+                     -- skip endpoints whose circuit is open: no point claiming those
+                     AND NOT EXISTS (SELECT 1 FROM endpoints e WHERE e.id = d.endpoint_id
+                                        AND e.circuit_open_until > now())
+                   ORDER BY d.next_attempt_at
                    LIMIT :batch
                    FOR UPDATE SKIP LOCKED)
  RETURNING id, attempts
+""")
+
+
+# One atomic statement decides whether this delivery may be sent right now, for every
+# worker at once: the circuit must be closed (or half-open, and then only one probe gets
+# through), and the endpoint must be under its per-second rate limit.
+GATE = text("""
+    UPDATE endpoints SET
+           circuit_open_until = CASE WHEN circuit_open_until IS NOT NULL
+                                     THEN now() + make_interval(secs => :cooldown) END,
+           rl_count = CASE WHEN rl_window = date_trunc('second', now())
+                           THEN rl_count + 1 ELSE 1 END,
+           rl_window = date_trunc('second', now())
+     WHERE id = :endpoint_id
+       AND (circuit_open_until IS NULL OR circuit_open_until <= now())
+       AND (rate_limit_per_second IS NULL
+            OR rl_window IS DISTINCT FROM date_trunc('second', now())
+            OR rl_count < rate_limit_per_second)
+ RETURNING circuit_open_until IS NOT NULL AS probing
+""")
+
+# Not allowed now: hand the delivery back without spending an attempt.
+DEFER = text("""
+    UPDATE deliveries d
+       SET attempts = d.attempts - 1, updated_at = now(),
+           next_attempt_at = CASE WHEN e.circuit_open_until > now() THEN e.circuit_open_until
+                                  ELSE date_trunc('second', now()) + interval '1 second' END
+      FROM endpoints e
+     WHERE d.id = :delivery_id AND e.id = d.endpoint_id
+       AND d.attempts = :attempt AND d.status = 'pending'
+""")
+
+HEALTH = text("""
+    UPDATE endpoints SET
+           consecutive_failures = CASE WHEN :ok THEN 0 ELSE consecutive_failures + 1 END,
+           circuit_open_until = CASE
+               WHEN :ok THEN NULL
+               WHEN consecutive_failures + 1 >= :threshold
+                    THEN now() + make_interval(secs => :cooldown)
+               ELSE circuit_open_until END
+     WHERE id = :endpoint_id
 """)
 
 
@@ -68,22 +113,34 @@ async def deliver(client: httpx.AsyncClient, delivery_id: uuid.UUID, attempt: in
             )
         ).one()
 
-    body = json.dumps(
-        {
-            "type": event.event_type,
-            "timestamp": event.created_at.isoformat(),
-            "data": event.payload,
-        },
-        separators=(",", ":"),
-    )
+    s = get_settings()
+    async with SessionLocal() as session:
+        allowed = (
+            await session.execute(GATE, {"endpoint_id": endpoint.id,
+                                         "cooldown": float(s.circuit_cooldown_seconds)})
+        ).first()
+        if allowed is None:  # circuit open, or over the rate limit
+            await session.execute(DEFER, {"delivery_id": delivery_id, "attempt": attempt})
+        await session.commit()
+    if allowed is None:
+        return False
+
+    env = envelope(event.event_type, event.created_at.isoformat(), event.payload)
+    payload = env if endpoint.transform is None else render(endpoint.transform, env)
+    body = json.dumps(payload, separators=(",", ":"))
     msg_id = str(event.id)  # same on every retry, so receivers can dedupe
     ts = int(time.time())
+    signature = sign(endpoint.secret, msg_id, ts, body)
+    if endpoint.old_secret and endpoint.old_secret_expires_at and \
+            endpoint.old_secret_expires_at > datetime.now(UTC):
+        # Rotation overlap: receivers still on the old secret keep verifying.
+        signature += " " + sign(endpoint.old_secret, msg_id, ts, body)
     headers = {
         "content-type": "application/json",
-        "user-agent": "Hook_carrier/0.2",
+        "user-agent": "Hook_carrier/0.4",
         "webhook-id": msg_id,
         "webhook-timestamp": str(ts),
-        "webhook-signature": sign(endpoint.secret, msg_id, ts, body),
+        "webhook-signature": signature,
     }
 
     status_code: int | None = None
@@ -104,7 +161,7 @@ async def deliver(client: httpx.AsyncClient, delivery_id: uuid.UUID, attempt: in
     values: dict = {"last_status_code": status_code, "last_error": error, "updated_at": func.now()}
     if error is None:
         values["status"] = "delivered"
-    elif attempt >= get_settings().max_attempts:
+    elif attempt >= s.max_attempts:
         values["status"] = "failed"  # dead-letter queue
     else:
         values["next_attempt_at"] = func.now() + timedelta(seconds=backoff_seconds(attempt))
@@ -118,6 +175,10 @@ async def deliver(client: httpx.AsyncClient, delivery_id: uuid.UUID, attempt: in
                 duration_ms=duration_ms,
             )
         )
+        await session.execute(HEALTH, {
+            "ok": error is None, "endpoint_id": endpoint.id,
+            "threshold": s.circuit_failure_threshold, "cooldown": float(s.circuit_cooldown_seconds),
+        })
         # Guarded by `attempts`: if our lease expired and another worker re-claimed the
         # delivery, this stale result must not overwrite the newer one.
         await session.execute(

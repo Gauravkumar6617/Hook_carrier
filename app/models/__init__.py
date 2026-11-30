@@ -52,8 +52,19 @@ class Endpoint(Base):
     event_types: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
     # ponytail: plaintext (HMAC needs the raw key); encrypt at rest with a KMS key for prod.
     secret: Mapped[str] = mapped_column(Text, nullable=False)
-    old_secret: Mapped[str | None] = mapped_column(Text)  # v2: rotation window
+    # Secret rotation: during the overlap window webhooks carry both signatures.
+    old_secret: Mapped[str | None] = mapped_column(Text)
+    old_secret_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="active")
+    # Only send events whose payload matches these rules; reshape the body with a template.
+    filter: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+    transform: Mapped[Any | None] = mapped_column(JSONB)
+    # Rate limit (fixed one-second window shared by all workers) and circuit breaker.
+    rate_limit_per_second: Mapped[int | None] = mapped_column(Integer)
+    rl_window: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rl_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    consecutive_failures: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    circuit_open_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

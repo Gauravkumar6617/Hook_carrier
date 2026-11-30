@@ -1,8 +1,9 @@
+import json
 import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class AppCreate(BaseModel):
@@ -38,11 +39,40 @@ class EventSummary(EventOut):
     failed: int
 
 
-class EndpointCreate(BaseModel):
+class Condition(BaseModel):
+    path: str = Field(max_length=200, pattern=r"^[\w.\-]+$", examples=["data.amount"])
+    op: Literal["eq", "neq", "gt", "gte", "lt", "lte", "contains", "exists"]
+    value: Any = None
+
+
+def _small_json(v: Any) -> Any:
+    if v is not None and len(json.dumps(v)) > 16_384:
+        raise ValueError("Template is larger than 16 KB")
+    return v
+
+
+class EndpointSettings(BaseModel):
+    """Optional per-endpoint behavior. Omitted fields keep their current value on update."""
+
+    event_types: list[str] | None = Field(None, min_length=1)
+    rate_limit_per_second: int | None = Field(None, ge=1, le=10_000)
+    filter: list[Condition] | None = Field(None, max_length=20,
+                                           description="All must match, or the event is skipped")
+    transform: Any = Field(None, description='JSON template, e.g. {"text": "Paid {{data.amount}}"}')
+
+    _check_transform = field_validator("transform")(_small_json)
+
+
+class EndpointCreate(EndpointSettings):
     url: str = Field(max_length=2000, examples=["https://example.com/webhooks"])
     event_types: list[str] = Field(
         default=["*"], min_length=1, description='Event types to receive; "*" means all.'
     )
+
+
+class EndpointUpdate(EndpointSettings):
+    status: Literal["active", "paused"] | None = None
+    reset_circuit: bool = Field(False, description="Close the circuit breaker now")
 
 
 class EndpointOut(BaseModel):
@@ -52,11 +82,32 @@ class EndpointOut(BaseModel):
     url: str
     event_types: list[str]
     status: str
+    rate_limit_per_second: int | None = None
+    filter: list[dict[str, Any]] | None = None
+    transform: Any = None
+    consecutive_failures: int = 0
+    circuit_open_until: datetime | None = None
+    old_secret_expires_at: datetime | None = None
     created_at: datetime
 
 
 class EndpointCreated(EndpointOut):
     secret: str = Field(description="Signing secret. Shown once; verify webhooks with it.")
+
+
+class RotateIn(BaseModel):
+    overlap_hours: float = Field(24, ge=0, le=24 * 30,
+                                 description="How long the old secret keeps signing too")
+
+
+class PreviewIn(BaseModel):
+    event_type: str = Field(max_length=200)
+    payload: dict[str, Any]
+
+
+class PreviewOut(BaseModel):
+    matches: bool
+    body: Any
 
 
 class DeliveryOut(BaseModel):
@@ -109,6 +160,12 @@ class EndpointHealth(BaseModel):
     id: uuid.UUID
     url: str
     event_types: list[str]
+    status: str
+    rate_limit_per_second: int | None
+    consecutive_failures: int
+    circuit_open_until: datetime | None
+    has_filter: bool
+    has_transform: bool
     attempts: int
     successes: int
     p50_ms: float | None

@@ -1,8 +1,11 @@
 x-app-env: &app-env
   DATABASE_URL: postgresql+asyncpg://hookforge:hookforge@postgres:5432/hookforge
   ADMIN_TOKEN: ${ADMIN_TOKEN:-change-me}
-  # Demo only: lets the endpoint be the plain-http mock receiver on this private network.
-  ALLOW_INSECURE_ENDPOINTS: "true"
+  # The bundled test server: the worker reaches it here (the only private address the SSRF
+  # guard lets through), the browser at localhost:9000.
+  DEMO_RECEIVER_URL: http://receiver:9000/webhook
+  RECEIVER_PUBLIC_URL: http://localhost:9000
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
 
 services:
   api:

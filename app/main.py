@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
@@ -5,14 +7,26 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import apps, auth, deliveries, endpoints, events
+from app import worker
+from app.api import apps, assistant, auth, deliveries, endpoints, events
 from app.config import get_settings
 from app.db import get_session
 
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Single-process mode (free hosting): the delivery worker runs inside the API.
+    task = asyncio.create_task(worker.main()) if get_settings().embedded_worker else None
+    yield
+    if task:
+        task.cancel()
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Hook_carrier",
     description="Reliable webhook delivery: signed, retried, never lost.",
-    version="0.3.0",
+    version="0.4.0",
 )
 
 
@@ -33,12 +47,26 @@ app.include_router(apps.router)
 app.include_router(endpoints.router)
 app.include_router(events.router)
 app.include_router(deliveries.router)
+app.include_router(assistant.router)
+
+if get_settings().embed_receiver:
+    from receiver.main import app as receiver_app
+
+    app.mount("/receiver", receiver_app)
+
+
+@app.get("/v1/config", tags=["health"])
+async def public_config() -> dict:
+    """What the dashboard needs to know about this deployment."""
+    s = get_settings()
+    return {"demo_receiver_url": s.demo_receiver_url, "receiver_public_url": s.receiver_public_url,
+            "assistant_enabled": bool(s.anthropic_api_key)}
 
 DASHBOARD = Path(__file__).parent / "static" / "index.html"
 
 
 PAGES = ["/", "/login", "/signup", "/deliveries", "/events", "/charts", "/endpoints",
-         "/signatures", "/team", "/settings"]
+         "/signatures", "/assistant", "/team", "/settings"]
 
 
 async def dashboard() -> FileResponse:

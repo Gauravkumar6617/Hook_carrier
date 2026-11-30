@@ -1,0 +1,26 @@
+# One-click deploy: https://render.com/deploy?repo=https://github.com/Gauravkumar6617/Hook_carrier
+# Free plan: one web service running the API, the delivery worker and the test server in a
+# single process, plus a Postgres database. Render redeploys on every push to main.
+services:
+  - type: web
+    name: hook-carrier
+    runtime: docker
+    plan: free
+    healthCheckPath: /readyz
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: hook-carrier-db
+          property: connectionString
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: EMBEDDED_WORKER
+        value: "true"
+      - key: EMBED_RECEIVER
+        value: "true"
+      - key: ANTHROPIC_API_KEY  # optional: turns on the AI delivery debugger
+        sync: false
+
+databases:
+  - name: hook-carrier-db
+    plan: free

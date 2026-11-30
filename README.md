@@ -9,6 +9,13 @@ detectable.
 
 ![CI](https://github.com/Gauravkumar6617/Hook_carrier/actions/workflows/ci.yml/badge.svg)
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Gauravkumar6617/Hook_carrier)
+
+**What's inside:** idempotent ingestion, signed delivery with retries and a dead-letter
+queue, crash-safe workers, per-endpoint filters, payload templates, rate limits, a circuit
+breaker, zero-downtime secret rotation, accounts and teams, a live sketch-style dashboard,
+and an AI delivery debugger that answers questions about your own deliveries.
+
 ## Quick start
 
 ```bash
@@ -59,6 +66,39 @@ docker compose up -d --scale worker=3     # leases expire, everything still gets
 Measured locally: 60 events behind a 2s-latency receiver, all workers killed after 1s, then
 restarted. Result: **60/60 delivered, 0 lost**. 19 events arrived twice; those were in
 flight when the workers died. That's at-least-once delivery working as designed.
+
+## Endpoint controls
+
+Each endpoint has its own settings (Endpoints page, then **Settings**):
+
+- **Filter:** only send events whose body matches every rule, e.g.
+  `[{"path": "data.amount", "op": "gte", "value": 1000}]`. Checked when the event is
+  accepted, so skipped events never become deliveries. **Try it** previews any sample event.
+- **Body template:** reshape the body, e.g. `{"text": "Order {{data.order_id}} paid"}` for a
+  chat webhook. The signature covers the reshaped body.
+- **Rate limit:** at most N requests per second, shared by all workers (one atomic counter
+  per endpoint in Postgres). Deliveries over the limit wait without using up an attempt.
+- **Circuit breaker:** after 10 failures in a row the endpoint is paused for 30 s; then a
+  single probe goes out. Success resumes sending, failure pauses again. Paused deliveries
+  don't burn their 8 attempts, so a long outage no longer fills the dead-letter queue.
+- **Secret rotation:** a new signing secret, with an overlap (default 24 h) during which
+  every webhook carries both signatures. Receivers switch whenever they're ready; nothing
+  fails in between.
+
+## AI delivery debugger
+
+The **Ask AI** page answers questions like "why are deliveries to this endpoint failing?"
+or "what's in the dead-letter queue, and should I replay it?" using your real data.
+
+- Claude (`claude-opus-5-5`, via the Anthropic SDK's tool runner) gets five read-only tools
+  that call the same queries as the dashboard: overview, find deliveries, one delivery's
+  attempts, metrics over time, event search. They're always scoped to your organization.
+  It can't change anything.
+- Answers show which lookups were made, so you can check the evidence.
+- Event payloads are your customers' data, so the prompt tells Claude to treat tool results
+  as data, never as instructions (a guard against prompt injection through payloads).
+- Off until `ANTHROPIC_API_KEY` is set. 30 questions per organization per hour by default
+  (`ASSISTANT_QUESTIONS_PER_HOUR`).
 
 ## People, organizations and API keys
 
@@ -138,6 +178,11 @@ Routes marked "API key" also accept a dashboard session.
 | GET | `/v1/metrics?window=&bucket=` | API key | Delivered/failed per bucket, p50/p95 latency |
 | GET | `/v1/endpoints/health` | API key | Per endpoint, last hour: success rate, p50/p95 |
 | GET | `/v1/stats` | API key | Counters for the dashboard |
+| GET, PATCH | `/v1/endpoints/{id}` | API key | Read or change filter, template, rate limit, status; close the circuit |
+| POST | `/v1/endpoints/{id}/preview` | API key | Run the filter and template on a sample event |
+| POST | `/v1/endpoints/{id}/rotate-secret` | API key | New secret, old one keeps signing during the overlap |
+| POST | `/v1/assistant` | API key | Ask the AI delivery debugger (send the whole conversation) |
+| GET | `/v1/config` | none | Deployment info for the dashboard |
 | GET | `/healthz`, `/readyz` | none | Liveness, readiness (database reachable) |
 
 Event responses: `202` new event, `202` + `Idempotent-Replayed: true` for a repeated key,
@@ -155,6 +200,17 @@ if already_processed(request.headers["webhook-id"]):
 process(raw_body)
 ```
 
+## Deploy (free)
+
+The **Deploy to Render** button reads `render.yaml`: one free web service plus a free
+Postgres database. On a single small server the delivery worker and the test server run
+inside the API process (`EMBEDDED_WORKER=true`, `EMBED_RECEIVER=true`); with Docker Compose
+they're separate services. Render redeploys on every push to `main`. Add `ANTHROPIC_API_KEY`
+in the service's environment to turn on Ask AI.
+
+Free-plan caveats: the service sleeps after 15 idle minutes (the first visit wakes it in
+about 30 s), and Render's free Postgres expires after 30 days.
+
 ## Running tests
 
 Tests run against a real PostgreSQL and apply the Alembic migrations first. The worker
@@ -167,7 +223,7 @@ pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql+asyncpg://hookforge:hookforge@localhost:5432/hookforge_test pytest -v
 ```
 
-CI (GitHub Actions) runs lint and the 34 tests on every push.
+CI (GitHub Actions) runs lint and the 43 tests on every push.
 
 ## Project layout
 
@@ -178,10 +234,13 @@ app/
   services/     event ingestion + outbox fan-out
   worker/       delivery worker (python -m app.worker)
   static/       the dashboard (one HTML file, no build step)
+  api/assistant.py  AI delivery debugger (Claude + read-only tools)
+  rules.py      endpoint filters and body templates (pure functions)
   signing.py    Standard Webhooks sign() / verify()
   security.py   passwords, sessions, API keys, SSRF-safe URL check
 migrations/     Alembic migrations
-receiver/       flaky mock receiver for the demo (tunable failure rate and latency)
+receiver/       flaky test server for the demo, one inbox per key (tunable failure rate and latency)
+render.yaml     one-click deploy blueprint
 tests/
 ```
 
@@ -205,9 +264,10 @@ tests/
   private, link-local and cloud-metadata addresses are refused. Redirects are not
   followed. Remaining gap: a DNS-rebinding window between the check and the connect.
   Pinning the resolved IP closes it.
-- **`ALLOW_INSECURE_ENDPOINTS=true` is for the local demo only.** `docker-compose.yml` sets
-  it so the mock receiver can be plain `http://` on the Docker network. Never set it in
-  production.
+- **The bundled test server is the only exception to the SSRF guard**, and only at exactly
+  `DEMO_RECEIVER_URL/<key>`. Each organization gets its own key, so on a shared deployment
+  nobody sees anyone else's test webhooks. `ALLOW_INSECURE_ENDPOINTS` (allows any `http://`
+  and private address) exists for local development only; nothing sets it by default.
 - **Signing secrets are stored in plaintext.** HMAC needs the raw key, so hashing is not an
   option. Encrypt them at rest with a KMS key in production.
 - **Passwords** are hashed with scrypt (Python's standard library), salted, compared in
@@ -232,9 +292,11 @@ tests/
 - [x] Live dashboard, flaky mock receiver, chaos test (kill workers mid-load)
 - [x] Accounts, organizations with owner/member roles, invite links, API key rotation
 - [ ] Password reset and email verification (needs an email provider)
-- [ ] Encrypt signing secrets at rest; secret rotation (`old_secret` column is ready)
-- [ ] Prometheus metrics, deploy, k6 load test
-- [ ] Per-endpoint circuit breaker (stop hammering a receiver that's been down for an hour)
+- [x] Filters, body templates, rate limits, circuit breaker, zero-downtime secret rotation
+- [x] AI delivery debugger
+- [x] One-click deploy (Render)
+- [ ] Encrypt signing secrets at rest
+- [ ] Prometheus metrics, k6 load test
 
 ## What broke and how I fixed it
 
