@@ -3,293 +3,514 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hook_carrier · live delivery console</title>
+<title>Hook_carrier: webhook delivery, sketched live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Kalam:wght@300;400;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
+  /* Engineer's graph-paper notebook: ballpoint ink, highlighters, one red marker. */
   :root {
-    --bg: #0b0d10; --panel: #12161b; --panel-2: #171c22; --line: #232a33;
-    --text: #e6e9ee; --muted: #8a94a3; --dim: #5b6573;
-    --accent: #7cf3c0; --accent-ink: #062a1d;
-    --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --info: #60a5fa;
-    --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
-    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --paper: #fafbfd; --grid: #dfe8f3; --card: rgba(255, 255, 255, .88);
+    --ink: #1e2b4a; --pencil: #5f6880; --faint: #98a1b3;
+    --pen: #2f5bea; --red: #e03131; --orange: #d9480f;
+    --hl-yellow: #ffe45c; --hl-green: #b9f0a2; --hl-pink: #ffc4c4; --hl-blue: #d4e3ff;
+    --hand: "Kalam", "Comic Sans MS", "Bradley Hand", cursive;
+    --code: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+    --wobble: 14px 225px 12px 255px / 255px 12px 225px 14px;
+    --wobble-2: 225px 14px 255px 12px / 12px 255px 14px 225px;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
-  a { color: var(--accent); text-decoration: none; }
-  a:hover { text-decoration: underline; }
+  html { background: var(--paper); }
+  body {
+    margin: 0; color: var(--ink); font: 400 17px/1.5 var(--hand);
+    background-color: var(--paper);
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px),
+                      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
   button, input, textarea, select { font: inherit; color: inherit; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px;
-    border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(11,13,16,.92);
-    backdrop-filter: blur(8px); z-index: 5; }
-  .brand { font: 600 16px var(--mono); letter-spacing: -.02em; }
-  .brand b { color: var(--accent); }
-  .tag { color: var(--muted); font-size: 13px; }
-  header nav { margin-left: auto; display: flex; gap: 16px; align-items: center; font-size: 13px; }
-  .live { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font: 12px var(--mono); }
-  .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); }
-  .live.on i { background: var(--ok); box-shadow: 0 0 0 0 rgba(74,222,128,.6); animation: pulse 1.6s infinite; }
-  @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(74,222,128,0); } 100% { box-shadow: 0 0 0 0 rgba(74,222,128,0); } }
-
-  main { padding: 20px 24px 48px; max-width: 1480px; margin: 0 auto; }
-
-  /* Pipeline strip */
-  .pipeline { display: grid; grid-template-columns: repeat(4, 1fr) 1.4fr; gap: 1px; background: var(--line);
-    border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 20px; }
-  .stage { background: var(--panel); padding: 14px 16px; position: relative; }
-  .stage:not(:last-child)::after { content: "→"; position: absolute; right: -8px; top: 50%; transform: translateY(-50%);
-    color: var(--dim); font: 14px var(--mono); z-index: 1; background: var(--panel); padding: 0 2px; }
-  .stage .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
-  .stage .v { font: 600 28px/1.2 var(--mono); margin-top: 4px; font-variant-numeric: tabular-nums; }
-  .stage .s { color: var(--dim); font-size: 12px; margin-top: 2px; }
-  .stage.ok .v { color: var(--ok); } .stage.bad .v { color: var(--bad); } .stage.q .v { color: var(--warn); }
-  .spark { display: flex; gap: 14px; align-items: flex-end; }
-  .spark svg { flex: 1; height: 44px; }
-
-  .grid { display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start; }
-  @media (max-width: 1050px) { .grid { grid-template-columns: 1fr; } .pipeline { grid-template-columns: 1fr 1fr; } }
-  .col { display: grid; gap: 20px; }
-
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  .card > h2 { margin: 0; padding: 12px 16px; font-size: 13px; font-weight: 600; border-bottom: 1px solid var(--line);
-    display: flex; align-items: center; gap: 10px; }
-  .card > h2 small { color: var(--dim); font-weight: 400; }
-  .card > h2 .right { margin-left: auto; display: flex; gap: 8px; }
-  .body { padding: 14px 16px; display: grid; gap: 12px; }
-  .hint { color: var(--muted); font-size: 12.5px; margin: 0; }
-  .hint code, td code { font: 12px var(--mono); color: var(--text); }
-
-  label { display: grid; gap: 5px; font-size: 12px; color: var(--muted); }
-  input[type=text], input[type=password], textarea { width: 100%; background: var(--bg); border: 1px solid var(--line);
-    border-radius: 7px; padding: 8px 10px; font: 13px var(--mono); }
-  textarea { min-height: 84px; resize: vertical; }
-  input:focus, textarea:focus { border-color: #3a4552; outline: none; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-
-  .btn { background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; padding: 7px 12px;
-    cursor: pointer; font-size: 13px; white-space: nowrap; }
-  .btn:hover { border-color: #3a4552; background: #1c222a; }
-  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
-  .btn.primary:hover { filter: brightness(1.08); }
-  .btn.danger:hover { border-color: var(--bad); color: var(--bad); }
-  .btn.sm { padding: 3px 8px; font-size: 12px; }
-  .btn:disabled { opacity: .5; cursor: progress; }
-
-  .or { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: 12px; }
-  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-
-  .slider { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; }
-  .slider output { font: 12px var(--mono); color: var(--text); min-width: 64px; text-align: right; }
-  input[type=range] { grid-column: 1 / -1; accent-color: var(--accent); width: 100%; }
-  .presets .btn.active { border-color: var(--accent); color: var(--accent); }
-
-  .tabs { display: flex; gap: 2px; background: var(--bg); padding: 3px; border-radius: 8px; border: 1px solid var(--line); }
-  .tabs button { background: none; border: 0; padding: 4px 10px; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 12.5px; }
-  .tabs button[aria-pressed=true] { background: var(--panel-2); color: var(--text); }
-  .tabs .n { font: 11px var(--mono); color: var(--dim); margin-left: 4px; }
-
-  .tablewrap { max-height: 560px; overflow: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th { text-align: left; font-weight: 500; color: var(--dim); font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em;
-    padding: 8px 12px; position: sticky; top: 0; background: var(--panel); border-bottom: 1px solid var(--line); }
-  td { padding: 8px 12px; border-bottom: 1px solid #1a2028; vertical-align: middle; }
-  tbody tr { cursor: pointer; }
-  tbody tr:hover { background: var(--panel-2); }
-  tr.new { animation: flash 1.2s ease-out; }
-  @keyframes flash { from { background: rgba(124,243,192,.12); } to { background: transparent; } }
-  .mono { font-family: var(--mono); font-size: 12px; }
-  .muted { color: var(--muted); } .dim { color: var(--dim); }
-  .err { color: var(--bad); font: 12px var(--mono); }
-  .empty { padding: 28px 16px; text-align: center; color: var(--dim); }
-
-  .pill { display: inline-flex; align-items: center; gap: 6px; font: 600 11px var(--mono); padding: 2px 8px; border-radius: 99px;
-    text-transform: uppercase; letter-spacing: .04em; border: 1px solid; }
-  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-  .pill.delivered { color: var(--ok); border-color: rgba(74,222,128,.3); background: rgba(74,222,128,.07); }
-  .pill.pending { color: var(--warn); border-color: rgba(251,191,36,.3); background: rgba(251,191,36,.07); }
-  .pill.retrying { color: #fb923c; border-color: rgba(251,146,60,.3); background: rgba(251,146,60,.07); }
-  .pill.failed { color: var(--bad); border-color: rgba(248,113,113,.3); background: rgba(248,113,113,.07); }
-
-  .inbox li { display: grid; grid-template-columns: 44px 1fr auto auto; gap: 10px; align-items: center; padding: 7px 16px;
-    border-bottom: 1px solid #1a2028; font-size: 12.5px; }
-  .inbox ul { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow: auto; }
-  .code { font: 600 12px var(--mono); } .code.c2 { color: var(--ok); } .code.c5 { color: var(--bad); }
-  .badge { font: 11px var(--mono); padding: 1px 6px; border-radius: 4px; background: var(--panel-2); color: var(--muted); }
-  .badge.dup { background: rgba(251,191,36,.12); color: var(--warn); }
-  .badge.sig { background: rgba(74,222,128,.1); color: var(--ok); }
-  .badge.badsig { background: rgba(248,113,113,.12); color: var(--bad); }
-
-  .endpoints li { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid #1a2028; }
-  .endpoints ul { list-style: none; margin: 0; padding: 0; }
-  .endpoints .url { flex: 1; font: 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .secret { font: 12px var(--mono); background: var(--bg); border: 1px dashed #3a4552; border-radius: 6px; padding: 8px; word-break: break-all; }
-
-  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 0;
-    width: min(720px, 94vw); max-height: 86vh; }
-  dialog::backdrop { background: rgba(0,0,0,.6); }
-  dialog header { position: static; background: none; }
-  dialog .body { max-height: calc(86vh - 60px); overflow: auto; }
-  pre { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 12px/1.5 var(--mono);
-    overflow: auto; max-height: 200px; }
-  .timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); display: grid; gap: 10px; }
-  .timeline li { position: relative; font-size: 13px; }
-  .timeline li::before { content: ""; position: absolute; left: -20px; top: 5px; width: 10px; height: 10px; border-radius: 50%;
-    background: var(--bad); border: 2px solid var(--panel); }
-  .timeline li.ok::before { background: var(--ok); }
-  dl { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; margin: 0; font-size: 13px; }
-  dt { color: var(--muted); } dd { margin: 0; font: 12.5px var(--mono); word-break: break-all; }
-
-  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(20px); opacity: 0;
-    background: var(--panel-2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 8px; font-size: 13px;
-    transition: .2s; pointer-events: none; z-index: 20; max-width: 90vw; }
-  #toast.show { opacity: 1; transform: translateX(-50%); }
-  #toast.bad { border-color: var(--bad); color: var(--bad); }
+  a { color: var(--pen); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+  :focus-visible { outline: 3px solid var(--pen); outline-offset: 3px; border-radius: 6px; }
+  code, .code { font-family: var(--code); font-size: 13px; }
   [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+  /* --- hand-drawn primitives ---------------------------------------------- */
+  .sk { background: var(--card); border: 2px solid var(--ink); border-radius: var(--wobble); }
+  .sk:nth-of-type(even) { border-radius: var(--wobble-2); }
+  .btn {
+    background: #fff; border: 2px solid var(--ink); border-radius: var(--wobble-2);
+    padding: 4px 14px 5px; cursor: pointer; font-weight: 700; font-size: 16px; line-height: 1.3;
+    transition: transform .08s, background-color .15s;
+  }
+  .btn:hover { background: var(--hl-yellow); }
+  .btn:active { transform: translateY(1px) rotate(-.5deg); }
+  .btn.primary { background: var(--ink); color: #fff; }
+  .btn.primary:hover { background: var(--pen); border-color: var(--pen); }
+  .btn.quiet { border-color: transparent; background: none; text-decoration: underline wavy var(--faint); text-underline-offset: 4px; padding-inline: 4px; }
+  .btn.quiet:hover { background: none; text-decoration-color: var(--pen); color: var(--pen); }
+  .btn.sm { font-size: 14px; padding: 1px 10px 2px; }
+  .btn:disabled { opacity: .5; cursor: progress; }
+  input[type=text], input[type=password], input[type=search], textarea {
+    width: 100%; background: #fff; border: 2px solid var(--ink); border-radius: var(--wobble);
+    padding: 6px 10px; font: 14px/1.45 var(--code);
+  }
+  textarea { resize: vertical; min-height: 88px; }
+  label { display: grid; gap: 4px; font-size: 15px; color: var(--pencil); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .hint { margin: 0; color: var(--pencil); font-size: 15px; line-height: 1.45; max-width: 62ch; }
+  .err { color: var(--red); }
+
+  /* highlighter swipe behind a word */
+  .hl { padding: 0 .4em; margin: 0 -.1em; border-radius: .3em .8em .4em .7em;
+    background: linear-gradient(100deg, transparent .2em, var(--hl, var(--hl-yellow)) .35em,
+                var(--hl, var(--hl-yellow)) calc(100% - .35em), transparent calc(100% - .2em)); }
+  .st { font-weight: 700; white-space: nowrap; }
+  .st.delivered { --hl: var(--hl-green); } .st.retrying { --hl: var(--hl-yellow); }
+  .st.queued { --hl: var(--hl-blue); } .st.failed { --hl: var(--hl-pink); }
+
+  /* --- page frame --------------------------------------------------------- */
+  .top { display: flex; align-items: flex-end; gap: 18px; padding: 22px 32px 6px; flex-wrap: wrap; }
+  h1 { margin: 0; font: 700 39px/1 var(--hand); position: relative; }
+  h1 svg { position: absolute; left: -4px; bottom: -12px; width: calc(100% + 8px); height: 14px; overflow: visible; }
+  .tagline { color: var(--pencil); font-size: 18px; padding-bottom: 3px; }
+  .top nav { margin-left: auto; display: flex; gap: 18px; align-items: center; font-size: 16px; padding-bottom: 4px; }
+  .live { display: inline-flex; gap: 7px; align-items: center; color: var(--pencil); }
+  .live i { width: 11px; height: 11px; border: 2px solid var(--ink); border-radius: 50%; }
+  .live.on i { background: var(--hl-green); animation: blink 2s infinite; }
+  @keyframes blink { 50% { background: #fff; } }
+
+  main { padding: 10px 32px 60px; max-width: 1500px; margin: 0 auto; }
+
+  /* --- the whiteboard diagram (the one loud thing on the page) ------------- */
+  .board { padding: 6px 10px 2px; margin-bottom: 26px; }
+  .board svg { display: block; width: 100%; height: auto; }
+  .board text { font-family: var(--hand); fill: var(--ink); }
+  .node-label { font-size: 21px; font-weight: 700; }
+  .note { font-size: 17px; fill: var(--pencil) !important; }
+  .note tspan.n { fill: var(--ink); font-weight: 700; }
+  .pop { font-size: 26px; font-weight: 700; animation: pop 900ms ease-out forwards; }
+  @keyframes pop { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-26px); } }
+  .board .note.err { fill: var(--red) !important; }
+  .sick .receiver-box { stroke: var(--red); stroke-dasharray: 7 5; }
+
+  /* --- layout -------------------------------------------------------------- */
+  .grid { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 28px; align-items: start; }
+  @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } .top, main { padding-inline: 16px; } }
+  .rail { display: grid; gap: 22px; position: sticky; top: 14px; }
+  @media (max-width: 1000px) { .rail { position: static; } }
+  .rail section { padding: 14px 18px 18px; display: grid; gap: 12px; }
+  h2 { margin: 0; font: 700 25px/1.2 var(--hand); }
+  h3 { margin: 0; font: 700 20px/1.25 var(--hand); }
+
+  .slider { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; font-size: 15px; color: var(--pencil); }
+  .slider output { color: var(--ink); font-weight: 700; }
+  input[type=range] { grid-column: 1 / -1; accent-color: var(--ink); width: 100%; }
+  .presets .btn[aria-pressed=true] { background: var(--hl-yellow); }
+
+  /* --- notebook tabs ------------------------------------------------------- */
+  .tabs { display: flex; gap: 4px; padding-left: 18px; position: relative; z-index: 1; flex-wrap: wrap; }
+  .tabs button {
+    background: #eef3fa; border: 2px solid var(--ink); border-bottom: 0; cursor: pointer;
+    border-radius: 14px 18px 0 0 / 12px 16px 0 0; padding: 6px 18px 4px; font-weight: 700; font-size: 18px;
+    margin-bottom: -2px; color: var(--pencil);
+  }
+  .tabs button[aria-selected=true] { background: #fff; color: var(--ink); padding-bottom: 8px; }
+  .tabs .count { font-weight: 400; color: var(--pencil); font-size: 15px; }
+  .sheet { background: #fff; border: 2px solid var(--ink); border-radius: 4px 18px 16px 20px / 18px 6px 20px 14px; padding: 18px 22px 22px; min-height: 420px; }
+  .sheet-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .sheet-head .right { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+  .seg { display: inline-flex; gap: 2px; }
+  .seg button { border: 2px solid transparent; background: none; border-radius: var(--wobble-2); padding: 1px 10px; cursor: pointer; font-size: 16px; color: var(--pencil); }
+  .seg button[aria-pressed=true] { border-color: var(--ink); color: var(--ink); font-weight: 700; }
+
+  /* --- tables written on lined paper -------------------------------------- */
+  .scroll { overflow: auto; max-height: 520px; }
+  table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  th { text-align: left; font-weight: 400; color: var(--pencil); font-size: 15px; padding: 4px 10px 6px;
+    border-bottom: 2px solid var(--ink); position: sticky; top: 0; background: #fff; z-index: 1; }
+  td { padding: 7px 10px; border-bottom: 1px solid #cfdcec; vertical-align: top; }
+  tbody tr.click { cursor: pointer; }
+  tbody tr.click:hover td { background: #f5f8fd; }
+  tr.fresh td { animation: ink 1.4s ease-out; }
+  @keyframes ink { from { background: #fff8c9; } }
+  td.num { text-align: right; font: 14px var(--code); font-variant-numeric: tabular-nums; }
+  .id { font: 12.5px var(--code); color: var(--pencil); }
+  .empty { padding: 40px 10px; text-align: center; color: var(--pencil); font-size: 18px; }
+  .expand td { background: #f7f9fd; }
+
+  /* --- receiver inbox: a strip of sticky notes ----------------------------- */
+  .notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin-top: 10px; }
+  .notes li { list-style: none; background: #fff6a8; padding: 8px 10px 10px; font-size: 15px; line-height: 1.3;
+    box-shadow: 0 1px 0 rgba(30,43,74,.08), 0 6px 10px -6px rgba(30,43,74,.35); transform: rotate(var(--r, -1deg)); }
+  .notes li:nth-child(3n) { --r: 1.2deg; background: #e5f3ff; } .notes li:nth-child(4n) { --r: -.4deg; }
+  .notes li.bad { background: #ffd9d9; }
+  .notes ul { margin: 0; padding: 0; display: contents; }
+  .notes .big { font-size: 22px; font-weight: 700; }
+  .tag { display: inline-block; font-size: 14px; font-weight: 700; margin-top: 2px; }
+
+  /* --- endpoints health ----------------------------------------------------- */
+  .meter { width: 120px; height: 16px; border: 2px solid var(--ink); border-radius: 8px 12px 9px 11px; overflow: hidden; display: inline-block; vertical-align: middle; background: #fff; }
+  .meter i { display: block; height: 100%; background: var(--hl-green); }
+  .meter.mid i { background: var(--hl-yellow); } .meter.low i { background: var(--hl-pink); }
+  .secret { font: 13px var(--code); background: #fffbe0; border: 2px dashed var(--ink); border-radius: 10px; padding: 8px 10px; word-break: break-all; }
+
+  /* --- charts ---------------------------------------------------------------- */
+  .chart { position: relative; margin: 4px 0 26px; }
+  .chart svg { display: block; overflow: visible; }
+  .chart text { font-family: var(--hand); font-size: 14px; fill: var(--pencil); }
+  .legend { display: flex; gap: 18px; font-size: 15px; color: var(--ink); margin: 2px 0 6px; flex-wrap: wrap; }
+  .sw { display: inline-block; width: 16px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 1.5px solid var(--ink); border-radius: 3px; }
+  .sw.line { height: 0; border-width: 0; border-top: 3px solid; border-radius: 0; vertical-align: 4px; }
+  #tip { position: fixed; pointer-events: none; background: #fff; border: 2px solid var(--ink); border-radius: var(--wobble);
+    padding: 6px 12px; font-size: 15px; line-height: 1.35; z-index: 30; opacity: 0; transition: opacity .1s; white-space: nowrap; }
+  #tip.on { opacity: 1; }
+  details summary { cursor: pointer; color: var(--pen); font-size: 16px; }
+
+  /* --- signature checker ---------------------------------------------------- */
+  .verify { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 26px; }
+  @media (max-width: 1250px) { .verify { grid-template-columns: 1fr; } }
+  .verdict { border: 2px solid var(--ink); border-radius: var(--wobble); padding: 12px 16px; display: grid; gap: 4px; }
+  .verdict .big { font-size: 28px; font-weight: 700; line-height: 1.2; }
+  .verdict.ok { background: #effbe9; } .verdict.bad { background: #fff0f0; }
+  pre { margin: 0; background: #fbfcff; border: 2px solid var(--ink); border-radius: 6px 14px 8px 12px / 12px 6px 14px 8px; padding: 12px;
+    font: 12.5px/1.55 var(--code); overflow: auto; max-height: 360px; white-space: pre; }
+  .math { font: 13px/1.6 var(--code); color: var(--pencil); background: #fbfcff; border-left: 3px solid var(--hl-yellow); padding: 6px 10px; }
+
+  /* --- index-card dialog ---------------------------------------------------- */
+  dialog { border: 2px solid var(--ink); border-radius: var(--wobble); padding: 0; width: min(760px, 94vw); max-height: 88vh; color: var(--ink);
+    background: #fff repeating-linear-gradient(transparent 0 31px, #dbe6f3 31px 32px);
+    box-shadow: 0 20px 50px -20px rgba(30,43,74,.5); }
+  dialog::backdrop { background: rgba(30, 43, 74, .35); }
+  dialog .inner { padding: 18px 26px 24px 46px; border-left: 2px solid #f3a6a6; margin-left: 22px; display: grid; gap: 14px; max-height: 88vh; overflow: auto; }
+  dl { display: grid; grid-template-columns: 140px 1fr; gap: 2px 12px; margin: 0; }
+  dt { color: var(--pencil); } dd { margin: 0; word-break: break-all; }
+  .steps { margin: 0; padding-left: 22px; display: grid; gap: 4px; }
+  .steps li::marker { font-weight: 700; }
+
+  #toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 30px) rotate(-1deg); opacity: 0; z-index: 40;
+    background: #fff6a8; padding: 10px 18px; font-size: 17px; box-shadow: 0 8px 18px -8px rgba(30,43,74,.45); transition: .2s; pointer-events: none; max-width: 92vw; }
+  #toast.on { opacity: 1; transform: translate(-50%, 0) rotate(-1deg); }
+  #toast.bad { background: #ffd9d9; }
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">Hook<b>_</b>carrier</div>
-  <div class="tag">signed, retried, never lost</div>
+
+<!-- shared SVG defs: the pencil wobble, hatching for failures, a hand-drawn arrowhead -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="rough" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4"/>
+      <feDisplacementMap in="SourceGraphic" scale="3.5"/>
+    </filter>
+    <filter id="rough2" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="11"/>
+      <feDisplacementMap in="SourceGraphic" scale="3"/>
+    </filter>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#ffe3e3"/><line x1="0" y1="0" x2="0" y2="6" stroke="#e03131" stroke-width="2.2"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="11" markerHeight="11" orient="auto-start-reverse">
+      <path d="M1.5 1.8 L10.5 6 L1.2 10.4" fill="none" stroke="#1e2b4a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="11" markerHeight="11" orient="auto-start-reverse">
+      <path d="M1.5 1.8 L10.5 6 L1.2 10.4" fill="none" stroke="#e03131" stroke-width="1.8" stroke-linecap="round"/>
+    </marker>
+  </defs>
+</svg>
+
+<div class="top">
+  <h1>Hook_carrier
+    <svg viewBox="0 0 300 14" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 60 2, 120 13, 180 6 S 270 4, 298 8" fill="none" stroke="#2f5bea" stroke-width="3" stroke-linecap="round"/></svg>
+  </h1>
+  <div class="tagline">webhooks that arrive, even when everything else goes wrong</div>
   <nav>
-    <span class="live" id="live"><i></i><span>offline</span></span>
-    <a href="/docs" target="_blank">API docs</a>
-    <a href="https://github.com/Gauravkumar6617/Hook_carrier" target="_blank">GitHub</a>
-    <button class="btn sm" id="disconnect" hidden>Disconnect</button>
+    <span class="live" id="live"><i></i><span>not connected</span></span>
+    <a href="/docs" target="_blank" rel="noopener">API docs</a>
+    <a href="https://github.com/Gauravkumar6617/Hook_carrier" target="_blank" rel="noopener">GitHub</a>
   </nav>
-</header>
+</div>
 
 <main>
-  <section class="pipeline" aria-label="Delivery pipeline">
-    <div class="stage"><div class="k">Events ingested</div><div class="v" id="s-events">–</div><div class="s">idempotent, outbox</div></div>
-    <div class="stage q"><div class="k">Queued / retrying</div><div class="v" id="s-pending">–</div><div class="s">Postgres SKIP LOCKED</div></div>
-    <div class="stage ok"><div class="k">Delivered</div><div class="v" id="s-delivered">–</div><div class="s">2xx from receiver</div></div>
-    <div class="stage bad"><div class="k">Dead-letter</div><div class="v" id="s-failed">–</div><div class="s">gave up after 8 tries</div></div>
-    <div class="stage"><div class="k">Attempts / min · success</div>
-      <div class="spark"><div class="v" id="s-rate">–</div><svg id="spark" viewBox="0 0 120 44" preserveAspectRatio="none" aria-hidden="true"></svg></div>
-      <div class="s" id="s-rate-sub">last 60 seconds</div></div>
+  <!-- The whiteboard: the system, drawn, with live traffic on it -->
+  <section class="board sk" id="board" aria-label="Live delivery diagram">
+    <svg viewBox="0 0 1060 262" role="img" aria-labelledby="board-desc">
+      <desc id="board-desc">Events flow from your app through the API into a Postgres queue; workers send them to the customer's server, retry failures and move hopeless ones to the dead-letter bin.</desc>
+      <!-- arrows -->
+      <g fill="none" stroke="#1e2b4a" stroke-width="2.2" stroke-linecap="round" filter="url(#rough)">
+        <path d="M162 100 L226 100" marker-end="url(#arrow)"/>
+        <path d="M372 100 L446 100" marker-end="url(#arrow)"/>
+        <path d="M582 100 L656 100" marker-end="url(#arrow)"/>
+        <path d="M802 100 L876 100" marker-end="url(#arrow)"/>
+        <path d="M730 133 L730 186" stroke-dasharray="7 6" marker-end="url(#arrow)"/>
+        <path d="M712 68 C 690 14, 556 14, 534 64" stroke="#e03131" stroke-dasharray="2 7" marker-end="url(#arrow-red)"/>
+      </g>
+      <text x="623" y="22" text-anchor="middle" class="note">failed? wait 2s, 4s, 8s… and retry</text>
+      <!-- packets ride under the boxes, so they disappear into a stage and come out the other side -->
+      <g id="packets"></g>
+      <!-- nodes: each drawn twice with different wobble, like a pen going over a line again -->
+      <g fill="#fff" stroke="#1e2b4a" stroke-width="2.2">
+        <rect x="20" y="70" width="140" height="60" rx="6" filter="url(#rough)"/>
+        <rect x="22" y="72" width="140" height="60" rx="6" fill="none" stroke-opacity=".35" filter="url(#rough2)"/>
+        <rect x="230" y="70" width="140" height="60" rx="6" filter="url(#rough)"/>
+        <rect x="232" y="72" width="140" height="60" rx="6" fill="none" stroke-opacity=".35" filter="url(#rough2)"/>
+        <g filter="url(#rough)">
+          <path d="M452 76 v48 c0 12 126 12 126 0 v-48"/>
+          <ellipse cx="515" cy="76" rx="63" ry="11"/>
+        </g>
+        <rect x="668" y="62" width="140" height="60" rx="6" fill="#fff" stroke-opacity=".5" filter="url(#rough2)"/>
+        <rect x="660" y="70" width="140" height="60" rx="6" filter="url(#rough)"/>
+        <rect x="880" y="70" width="140" height="60" rx="6" class="receiver-box" filter="url(#rough)"/>
+        <rect x="882" y="72" width="140" height="60" rx="6" fill="none" stroke-opacity=".35" filter="url(#rough2)"/>
+        <g filter="url(#rough)">
+          <path d="M688 196 L698 246 L762 246 L772 196 Z"/>
+          <path d="M682 192 L778 192" stroke-width="3"/>
+          <path d="M712 206 L715 236 M730 206 L730 236 M748 206 L745 236" stroke-opacity=".5"/>
+        </g>
+      </g>
+      <text x="90" y="107" text-anchor="middle" class="node-label">your app</text>
+      <text x="300" y="107" text-anchor="middle" class="node-label">API</text>
+      <text x="515" y="110" text-anchor="middle" class="node-label">queue</text>
+      <text x="730" y="107" text-anchor="middle" class="node-label">workers</text>
+      <text x="950" y="107" text-anchor="middle" class="node-label">their server</text>
+      <!-- live margin notes -->
+      <text x="90" y="160" text-anchor="middle" class="note"><tspan class="n" id="n-events">0</tspan> events sent</text>
+      <text x="300" y="160" text-anchor="middle" class="note">same key, same event</text>
+      <text x="515" y="160" text-anchor="middle" class="note"><tspan class="n" id="n-pending">0</tspan> waiting their turn</text>
+      <text x="745" y="166" class="note"><tspan class="n" id="n-rate">0</tspan> tries/min</text>
+      <text x="950" y="160" text-anchor="middle" class="note"><tspan class="n" id="n-delivered">0</tspan> delivered</text>
+      <text x="950" y="184" text-anchor="middle" class="note err" id="n-chaos"></text>
+      <text x="792" y="226" class="note"><tspan class="n" id="n-failed">0</tspan> gave up after 8 tries</text>
+      <text x="792" y="248" class="note">(you can replay them)</text>
+      <g id="pops"></g>
+    </svg>
   </section>
 
   <div class="grid">
-    <div class="col">
-      <section class="card" id="connect-card">
-        <h2>1 · Connect</h2>
-        <div class="body">
-          <p class="hint">Creates a tenant, registers the bundled mock receiver as an endpoint and hands it the signing secret, so you can watch signatures verify.</p>
-          <label>Admin token<input type="password" id="admin-token" value="change-me" autocomplete="off"></label>
-          <button class="btn primary" id="demo-btn">Create demo tenant</button>
-          <div class="or">or</div>
-          <label>Existing API key<input type="text" id="api-key-input" placeholder="hf_live_…" autocomplete="off"></label>
-          <button class="btn" id="key-btn">Use API key</button>
+    <!-- left rail: what you can do to the system -->
+    <aside class="rail">
+      <section class="sk" id="connect-card">
+        <h2>Start a demo</h2>
+        <p class="hint">Creates a tenant, points it at the bundled test server and shares the signing secret with it, so every webhook gets its signature checked.</p>
+        <label>Admin token<input type="password" id="admin-token" value="change-me" autocomplete="off"></label>
+        <button class="btn primary" id="demo-btn">Start a demo</button>
+        <p class="hint">Already have an API key? <button class="btn quiet" id="show-key">Use it instead</button></p>
+        <div id="key-form" hidden class="row">
+          <input type="text" id="api-key-input" placeholder="hf_live_…" autocomplete="off" aria-label="API key">
+          <button class="btn" id="key-btn">Connect</button>
         </div>
       </section>
-
-      <section class="card">
-        <h2>2 · Send events <small>POST /v1/events</small></h2>
-        <div class="body">
-          <label>Event type<input type="text" id="ev-type" value="order.paid"></label>
-          <label>Payload (JSON)<textarea id="ev-payload">{"order_id": 1042, "amount": 4999, "currency": "EUR"}</textarea></label>
-          <label>Idempotency-Key <span class="dim">(optional)</span><input type="text" id="ev-key" placeholder="order-1042-paid"></label>
-          <div class="row">
-            <button class="btn primary" id="send-btn">Send</button>
-            <button class="btn" id="burst-btn" title="25 distinct events">Burst ×25</button>
-            <button class="btn" id="dup-btn" title="5 concurrent requests with one Idempotency-Key">Duplicate ×5</button>
-          </div>
-          <p class="hint" id="send-result">Tip: <b>Duplicate ×5</b> fires five parallel requests with one key. Watch the counter go up by one.</p>
-        </div>
+      <section class="sk" id="tenant-card" hidden>
+        <h2 id="tenant-name">Connected</h2>
+        <p class="hint">Your API key is saved in this browser only. <button class="btn quiet" id="disconnect">Disconnect</button></p>
       </section>
 
-      <section class="card">
-        <h2>3 · Break the receiver <small>chaos</small></h2>
-        <div class="body">
-          <div class="row presets" id="presets">
-            <button class="btn sm" data-fail="0" data-lat="0">Healthy</button>
-            <button class="btn sm" data-fail="0.3" data-lat="0">Flaky 30%</button>
-            <button class="btn sm" data-fail="1" data-lat="0">Outage</button>
-            <button class="btn sm" data-fail="0" data-lat="12000">Slow 12s</button>
-          </div>
-          <div class="slider"><span class="muted">Failure rate (HTTP 500)</span><output id="fail-out">0%</output>
-            <input type="range" id="fail" min="0" max="100" step="5" value="0" aria-label="Failure rate"></div>
-          <div class="slider"><span class="muted">Latency</span><output id="lat-out">0 ms</output>
-            <input type="range" id="lat" min="0" max="15000" step="500" value="0" aria-label="Latency"></div>
-          <p class="hint">Worker timeout is 10s. Above it the receiver processes the webhook but the worker retries anyway, producing real <b>duplicates</b>. That's why receivers dedupe on <code>webhook-id</code>.</p>
-          <p class="hint err" id="receiver-down" hidden>Mock receiver unreachable at <span id="rcv-url"></span>.</p>
+      <section class="sk">
+        <h2>Send events</h2>
+        <label>Event type<input type="text" id="ev-type" value="order.paid"></label>
+        <label>Payload<textarea id="ev-payload" spellcheck="false">{"order_id": 1042, "amount": 4999, "currency": "EUR"}</textarea></label>
+        <label>Idempotency key (optional)<input type="text" id="ev-key" placeholder="order-1042-paid"></label>
+        <div class="row">
+          <button class="btn primary" id="send-btn">Send</button>
+          <button class="btn" id="burst-btn" title="25 different events at once">Send 25</button>
+          <button class="btn" id="dup-btn" title="5 parallel requests with the same idempotency key">Send 5 duplicates</button>
         </div>
+        <p class="hint" id="send-result">Five duplicates sent at the same moment still make one event.</p>
       </section>
 
-      <section class="card endpoints">
-        <h2>Endpoints <small>/v1/endpoints</small></h2>
-        <div class="body">
-          <ul id="endpoint-list"><li class="dim">Connect first.</li></ul>
-          <div id="secret-box" hidden><p class="hint">Signing secret, shown once:</p><div class="secret" id="secret"></div></div>
-          <label>Add endpoint URL<input type="text" id="ep-url" placeholder="https://example.com/webhooks"></label>
-          <div class="row"><input type="text" id="ep-types" value="*" aria-label="Event types, comma separated" style="flex:1">
-            <button class="btn" id="ep-add">Add</button></div>
-          <p class="hint">https only; private and loopback addresses are refused (SSRF guard). The demo stack relaxes this for the mock receiver.</p>
+      <section class="sk">
+        <h2>Break their server</h2>
+        <div class="row presets" id="presets">
+          <button class="btn sm" data-fail="0" data-lat="0">Healthy</button>
+          <button class="btn sm" data-fail="0.3" data-lat="0">Flaky</button>
+          <button class="btn sm" data-fail="1" data-lat="0">Down</button>
+          <button class="btn sm" data-fail="0" data-lat="12000">Too slow</button>
         </div>
+        <div class="slider"><span>Requests that fail</span><output id="fail-out">0%</output>
+          <input type="range" id="fail" min="0" max="100" step="5" value="0" aria-label="Share of requests that fail"></div>
+        <div class="slider"><span>Response delay</span><output id="lat-out">0 s</output>
+          <input type="range" id="lat" min="0" max="15000" step="500" value="0" aria-label="Response delay"></div>
+        <p class="hint">Workers give up waiting after 10 s. Past that, the server still handles the webhook but the worker sends it again, so it arrives twice. That's why receivers dedupe by <code>webhook-id</code>.</p>
+        <p class="hint err" id="receiver-down" hidden>Can't reach the test server at <span id="rcv-url"></span>. Is <code>docker compose up</code> running?</p>
       </section>
-    </div>
+    </aside>
 
-    <div class="col">
-      <section class="card">
-        <h2>Deliveries
-          <div class="tabs" role="group" aria-label="Filter deliveries">
+    <!-- the notebook -->
+    <div>
+      <div class="tabs" role="tablist" aria-label="Views">
+        <button role="tab" id="tab-deliveries" aria-controls="p-deliveries" aria-selected="true">Deliveries</button>
+        <button role="tab" id="tab-events" aria-controls="p-events" aria-selected="false">Events</button>
+        <button role="tab" id="tab-charts" aria-controls="p-charts" aria-selected="false">Charts</button>
+        <button role="tab" id="tab-endpoints" aria-controls="p-endpoints" aria-selected="false">Endpoints</button>
+        <button role="tab" id="tab-verify" aria-controls="p-verify" aria-selected="false">Check a signature</button>
+      </div>
+
+      <!-- DELIVERIES -->
+      <section class="sheet" role="tabpanel" id="p-deliveries" aria-labelledby="tab-deliveries">
+        <div class="sheet-head">
+          <div class="seg" id="d-filter" role="group" aria-label="Show">
             <button data-f="" aria-pressed="true">All</button>
-            <button data-f="pending" aria-pressed="false">Pending<span class="n" id="n-pending"></span></button>
-            <button data-f="delivered" aria-pressed="false">Delivered<span class="n" id="n-delivered"></span></button>
-            <button data-f="failed" aria-pressed="false">Dead-letter<span class="n" id="n-failed"></span></button>
+            <button data-f="pending" aria-pressed="false">Waiting <span class="count" id="c-pending"></span></button>
+            <button data-f="delivered" aria-pressed="false">Delivered <span class="count" id="c-delivered"></span></button>
+            <button data-f="failed" aria-pressed="false">Gave up <span class="count" id="c-failed"></span></button>
           </div>
-          <span class="right"><button class="btn sm" id="replay-btn" title="Requeue every dead-lettered delivery">Replay DLQ</button></span>
-        </h2>
-        <div class="tablewrap">
+          <div class="right"><button class="btn sm" id="replay-btn">Replay everything that gave up</button></div>
+        </div>
+        <div class="scroll">
           <table>
-            <thead><tr><th>Status</th><th>Event</th><th>Tries</th><th>Last result</th><th>Next / done</th><th>Created</th></tr></thead>
+            <thead><tr><th>Status</th><th>Event</th><th class="num">Tries</th><th>Last answer</th><th>Next</th><th>Created</th></tr></thead>
             <tbody id="deliveries"></tbody>
           </table>
-          <div class="empty" id="deliveries-empty">No deliveries yet. Connect, then send an event.</div>
+          <div class="empty" id="deliveries-empty">Nothing sent yet. Start a demo, then send an event.</div>
+        </div>
+        <div class="sheet-head" style="margin:26px 0 0">
+          <h3>What their server received</h3>
+          <div class="right"><button class="btn sm quiet" id="inbox-clear">Clear</button></div>
+        </div>
+        <ul class="notes" id="inbox"></ul>
+        <div class="empty" id="inbox-empty">Their server hasn't received anything yet.</div>
+      </section>
+
+      <!-- EVENTS -->
+      <section class="sheet" role="tabpanel" id="p-events" aria-labelledby="tab-events" hidden>
+        <div class="sheet-head">
+          <input type="search" id="ev-search" placeholder="Search by type, ID, key or anything in the payload" aria-label="Search events" style="max-width:460px">
+          <div class="right"><span class="hint" id="ev-count"></span></div>
+        </div>
+        <div class="scroll" style="max-height:640px">
+          <table>
+            <thead><tr><th>Event</th><th>Idempotency key</th><th>Deliveries</th><th>Created</th></tr></thead>
+            <tbody id="events"></tbody>
+          </table>
+          <div class="empty" id="events-empty">No events match.</div>
+        </div>
+        <div class="row" style="justify-content:center;margin-top:12px"><button class="btn sm" id="ev-more" hidden>Show older events</button></div>
+      </section>
+
+      <!-- CHARTS -->
+      <section class="sheet" role="tabpanel" id="p-charts" aria-labelledby="tab-charts" hidden>
+        <div class="sheet-head">
+          <h3>Delivery attempts</h3>
+          <div class="right seg" id="win" role="group" aria-label="Time range">
+            <button data-w="300" data-b="10" aria-pressed="true">5 min</button>
+            <button data-w="900" data-b="30" aria-pressed="false">15 min</button>
+            <button data-w="3600" data-b="60" aria-pressed="false">1 hour</button>
+          </div>
+        </div>
+        <div class="legend"><span><i class="sw" style="background:var(--pen)"></i>delivered</span><span><i class="sw" style="background:repeating-linear-gradient(45deg,#ffe3e3 0 2px,#e03131 2px 4px)"></i>failed</span></div>
+        <div class="chart" id="chart-throughput"></div>
+        <h3>Response time</h3>
+        <div class="legend"><span><i class="sw line" style="border-color:var(--pen)"></i>median (p50)</span><span><i class="sw line" style="border-color:var(--orange)"></i>slowest 5% (p95)</span></div>
+        <div class="chart" id="chart-latency"></div>
+        <details><summary>Show the numbers</summary>
+          <div class="scroll" style="max-height:300px;margin-top:8px"><table>
+            <thead><tr><th>Time</th><th class="num">Delivered</th><th class="num">Failed</th><th class="num">p50</th><th class="num">p95</th></tr></thead>
+            <tbody id="metrics-table"></tbody></table></div>
+        </details>
+      </section>
+
+      <!-- ENDPOINTS -->
+      <section class="sheet" role="tabpanel" id="p-endpoints" aria-labelledby="tab-endpoints" hidden>
+        <div class="sheet-head"><h3>Where webhooks go</h3><span class="hint">health over the last hour</span></div>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>URL</th><th>Success</th><th class="num">p50</th><th class="num">p95</th><th class="num">Tries</th><th>Last try</th><th></th></tr></thead>
+            <tbody id="endpoints"></tbody>
+          </table>
+          <div class="empty" id="endpoints-empty">No endpoints yet: events are stored but sent nowhere.</div>
+        </div>
+        <div class="sk" style="padding:14px 18px;margin-top:22px;display:grid;gap:10px;max-width:640px">
+          <h3>Add an endpoint</h3>
+          <label>URL<input type="text" id="ep-url" placeholder="https://example.com/webhooks"></label>
+          <label>Event types, comma separated (* for all)<input type="text" id="ep-types" value="*"></label>
+          <div class="row"><button class="btn primary" id="ep-add">Add endpoint</button></div>
+          <p class="hint">Only https:// addresses on the public internet. Private and internal addresses are refused so nobody can aim webhooks at your own network. The local demo relaxes this for its test server.</p>
+          <div id="secret-box" hidden><p class="hint">Signing secret for this endpoint. It's shown once, so copy it now:</p><div class="secret" id="secret"></div></div>
         </div>
       </section>
 
-      <section class="card inbox">
-        <h2>Receiver inbox <small>what the customer's server saw</small>
-          <span class="right"><button class="btn sm" id="inbox-clear">Clear</button></span></h2>
-        <ul id="inbox"></ul>
-        <div class="empty" id="inbox-empty">Nothing received yet.</div>
+      <!-- VERIFY -->
+      <section class="sheet" role="tabpanel" id="p-verify" aria-labelledby="tab-verify" hidden>
+        <div class="verify">
+          <div style="display:grid;gap:12px">
+            <p class="hint">Paste a webhook here, or load the last one their server received, and check its signature right in your browser. Nothing is sent anywhere.</p>
+            <div class="row">
+              <button class="btn" id="v-load">Load the last webhook received</button>
+              <button class="btn" id="v-tamper" title="Flip one character of the body">Change one character</button>
+            </div>
+            <label>Signing secret<input type="text" id="v-secret" placeholder="whsec_…" spellcheck="false"></label>
+            <div class="row" style="align-items:stretch">
+              <label style="flex:2">webhook-id<input type="text" id="v-id" spellcheck="false"></label>
+              <label style="flex:1">webhook-timestamp<input type="text" id="v-ts" spellcheck="false"></label>
+            </div>
+            <label>webhook-signature<input type="text" id="v-sig" placeholder="v1,…" spellcheck="false"></label>
+            <label>Raw body<textarea id="v-body" spellcheck="false" style="min-height:120px"></textarea></label>
+            <div class="row"><button class="btn primary" id="v-check">Check signature</button></div>
+            <div class="verdict" id="v-verdict" hidden></div>
+          </div>
+          <div style="display:grid;gap:12px;align-content:start">
+            <h3>How the check works</h3>
+            <ol class="steps hint">
+              <li>Join <code>webhook-id</code>, <code>webhook-timestamp</code> and the raw body with dots.</li>
+              <li>HMAC-SHA256 that string with the secret (base64-decoded, without <code>whsec_</code>).</li>
+              <li>Base64 the result and compare it to the signature in constant time.</li>
+              <li>Reject timestamps more than 5 minutes off, so old webhooks can't be replayed.</li>
+            </ol>
+            <div class="math" id="v-math">signed content appears here</div>
+            <div class="seg" id="lang" role="group" aria-label="Code language">
+              <button data-l="python" aria-pressed="true">Python</button>
+              <button data-l="node" aria-pressed="false">Node.js</button>
+            </div>
+            <pre id="snippet"></pre>
+            <div class="row"><button class="btn sm" id="copy-snippet">Copy code</button></div>
+          </div>
+        </div>
       </section>
     </div>
   </div>
 </main>
 
 <dialog id="detail" aria-labelledby="detail-title">
-  <header style="display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)">
-    <strong id="detail-title">Delivery</strong>
-    <span style="margin-left:auto;display:flex;gap:8px">
+  <div class="inner">
+    <div class="row"><h2 id="detail-title" style="flex:1">Delivery</h2>
       <button class="btn sm" id="detail-retry" hidden>Retry now</button>
-      <button class="btn sm" id="detail-close" aria-label="Close">Close</button>
-    </span>
-  </header>
-  <div class="body" id="detail-body"></div>
+      <button class="btn sm" id="detail-close">Close</button></div>
+    <div id="detail-body" style="display:grid;gap:14px"></div>
+  </div>
 </dialog>
-
+<div id="tip" role="presentation"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
+"use strict";
 const RECEIVER = `${location.protocol}//${location.hostname}:9000`;
-const DEMO_ENDPOINT = "http://receiver:9000/webhook";  // as the worker sees it, on the Docker network
+const DEMO_ENDPOINT = "http://receiver:9000/webhook"; // how the worker reaches it on the Docker network
+const SVGNS = "http://www.w3.org/2000/svg";
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $ = (s) => document.querySelector(s);
-const state = { key: localStorage.getItem("hc_key"), filter: "", seen: new Set(), rates: [], detailId: null };
+const $$ = (s) => [...document.querySelectorAll(s)];
 
+const state = {
+  key: localStorage.getItem("hc_key"), tenant: localStorage.getItem("hc_tenant"),
+  tab: "deliveries", filter: "", lastAttemptAt: null, lastEvents: null, seen: new Set(),
+  win: 300, bucket: 10, query: "", events: [], openEvent: null, detailId: null, lang: "python",
+};
+
+/* ---------- small helpers ---------- */
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const ago = (t) => { const s = Math.round((Date.now() - new Date(t)) / 1000); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : `${Math.floor(s / 3600)}h ago`; };
-const inSec = (t) => Math.max(0, Math.round((new Date(t) - Date.now()) / 1000));
 const fmt = (n) => Number(n).toLocaleString();
+const ms = (v) => (v == null ? "–" : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
+function ago(t) {
+  const s = Math.max(0, Math.round((Date.now() - new Date(t)) / 1000));
+  return s < 5 ? "just now" : s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : `${Math.floor(s / 3600)}h ago`;
+}
+const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 function toast(msg, bad = false) {
-  const t = $("#toast"); t.textContent = msg; t.className = "show" + (bad ? " bad" : "");
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.className = ""), 3200);
+  const t = $("#toast"); t.textContent = msg; t.className = bad ? "on bad" : "on";
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.className = ""), 3400);
 }
-
 async function api(path, { method = "GET", body, token, headers = {} } = {}) {
   const r = await fetch(path, {
     method, body: body && JSON.stringify(body),
@@ -298,94 +519,147 @@ async function api(path, { method = "GET", body, token, headers = {} } = {}) {
   const data = r.status === 204 ? null : await r.json().catch(() => null);
   if (!r.ok) {
     const d = data?.detail;
-    throw new Error(typeof d === "string" ? d : d ? d.map((e) => e.msg).join("; ") : `HTTP ${r.status}`);
+    throw new Error(typeof d === "string" ? d : Array.isArray(d) ? d.map((e) => e.msg).join("; ") : `Request failed (${r.status})`);
   }
   return { data, headers: r.headers, status: r.status };
 }
 const receiver = (path, opts = {}) => fetch(RECEIVER + path, { headers: { "Content-Type": "application/json" }, ...opts });
-
 async function busy(btn, fn) {
   btn.disabled = true;
   try { await fn(); } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
 }
+const needKey = () => { if (!state.key) throw new Error("Start a demo or connect an API key first."); };
+
+/* ---------- the whiteboard: packets ---------- */
+const NODES = { app: [90, 100], api: [300, 100], queue: [515, 100], workers: [730, 100], receiver: [950, 100], dlq: [730, 222] };
+const INK = "#1e2b4a", RED = "#e03131", PEN = "#2f5bea";
+const packets = []; let raf = 0;
+
+function launch(route, color, delay = 0, then) {
+  if (REDUCED || packets.length > 80) { then?.(); return; }
+  const el = document.createElementNS(SVGNS, "circle");
+  el.setAttribute("r", "7"); el.setAttribute("fill", color); el.setAttribute("stroke", "#fff"); el.setAttribute("stroke-width", "2");
+  el.style.opacity = "0";
+  $("#packets").append(el);
+  packets.push({ el, pts: route.map((n) => NODES[n]), start: performance.now() + delay, dur: 420 * (route.length - 1), then });
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+function tick(now) {
+  for (let i = packets.length - 1; i >= 0; i--) {
+    const p = packets[i], t = (now - p.start) / p.dur;
+    if (t < 0) continue;
+    if (t >= 1) { p.el.remove(); packets.splice(i, 1); p.then?.(); continue; }
+    const segs = p.pts.length - 1, f = t * segs, k = Math.min(segs - 1, Math.floor(f));
+    let u = f - k; u = u < .5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2; // ease in-out per hop
+    const [x1, y1] = p.pts[k], [x2, y2] = p.pts[k + 1];
+    p.el.setAttribute("cx", x1 + (x2 - x1) * u); p.el.setAttribute("cy", y1 + (y2 - y1) * u + Math.sin(u * Math.PI) * -6);
+    p.el.style.opacity = "1";
+  }
+  raf = packets.length ? requestAnimationFrame(tick) : 0;
+}
+function pop(node, text, color) {
+  if (REDUCED) return;
+  const [x, y] = NODES[node], el = document.createElementNS(SVGNS, "text");
+  el.setAttribute("x", x + 58); el.setAttribute("y", y - 36); el.setAttribute("class", "pop"); el.setAttribute("fill", color);
+  el.style.fill = color; el.textContent = text;
+  $("#pops").append(el); setTimeout(() => el.remove(), 950);
+}
+function animateAttempt(a, delay) {
+  if (!a.error) return launch(["queue", "workers", "receiver"], INK, delay, () => pop("receiver", "✓", "#2b8a3e"));
+  launch(["queue", "workers", "receiver"], INK, delay, () => {
+    pop("receiver", a.status_code ? String(a.status_code) : "✗", RED);
+    if (a.delivery_status === "failed") launch(["receiver", "workers", "dlq"], RED);
+    else launch(["receiver", "workers", "queue"], RED);
+  });
+}
+async function tailAttempts() {
+  const q = state.lastAttemptAt ? `?after=${encodeURIComponent(state.lastAttemptAt)}&limit=200` : "?limit=1";
+  const { data } = await api(`/v1/attempts${q}`);
+  if (data.length) {
+    if (state.lastAttemptAt) data.slice(0, 40).reverse().forEach((a, i) => animateAttempt(a, i * 70 + Math.random() * 120));
+    state.lastAttemptAt = data[0].created_at;
+  } else if (!state.lastAttemptAt) state.lastAttemptAt = new Date().toISOString();
+}
 
 /* ---------- connect ---------- */
 function setConnected(on) {
-  $("#connect-card").hidden = on;
-  $("#disconnect").hidden = !on;
+  $("#connect-card").hidden = on; $("#tenant-card").hidden = !on;
+  $("#tenant-name").textContent = state.tenant || "Connected";
   $("#live").classList.toggle("on", on);
-  $("#live span").textContent = on ? "live" : "offline";
-  if (on) { refresh(); loadEndpoints().catch((e) => toast(e.message, true)); }
+  $("#live span").textContent = on ? "live" : "not connected";
+  state.lastAttemptAt = null; state.lastEvents = null;
+  if (on) poll(true);
 }
-
+$("#show-key").onclick = () => { $("#key-form").hidden = false; $("#api-key-input").focus(); };
 $("#demo-btn").onclick = (e) => busy(e.target, async () => {
-  const name = `Demo shop ${new Date().toLocaleTimeString()}`;
+  const name = `Demo shop, ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   const { data: app } = await api("/v1/apps", { method: "POST", body: { name }, token: $("#admin-token").value });
-  state.key = app.api_key; localStorage.setItem("hc_key", app.api_key);
+  state.key = app.api_key; state.tenant = name;
+  localStorage.setItem("hc_key", app.api_key); localStorage.setItem("hc_tenant", name);
   const { data: ep } = await api("/v1/endpoints", { method: "POST", body: { url: DEMO_ENDPOINT, event_types: ["*"] } });
+  localStorage.setItem("hc_secret", ep.secret); $("#v-secret").value = ep.secret;
   await receiver("/config", { method: "PUT", body: JSON.stringify({ secret: ep.secret }) }).catch(() => {});
   await receiver("/inbox", { method: "DELETE" }).catch(() => {});
-  showSecret(ep.secret);
   setConnected(true);
-  toast(`Tenant "${name}" created. API key saved in this browser.`);
+  toast("Demo ready. Send an event and watch it travel.");
 });
-
 $("#key-btn").onclick = (e) => busy(e.target, async () => {
   const key = $("#api-key-input").value.trim();
   await api("/v1/stats", { token: key });
-  state.key = key; localStorage.setItem("hc_key", key);
+  state.key = key; state.tenant = "Your tenant";
+  localStorage.setItem("hc_key", key); localStorage.setItem("hc_tenant", state.tenant);
   setConnected(true);
 });
-
 $("#disconnect").onclick = () => {
-  localStorage.removeItem("hc_key"); state.key = null; state.seen.clear();
-  setConnected(false); render([]);
+  ["hc_key", "hc_tenant", "hc_secret"].forEach((k) => localStorage.removeItem(k));
+  state.key = null; state.tenant = null; state.seen.clear();
+  setConnected(false); renderDeliveries([]);
 };
 
 /* ---------- send ---------- */
 function eventBody() {
   let payload;
-  try { payload = JSON.parse($("#ev-payload").value); } catch { throw new Error("Payload is not valid JSON"); }
+  try { payload = JSON.parse($("#ev-payload").value); } catch { throw new Error("The payload isn't valid JSON."); }
   return { event_type: $("#ev-type").value.trim(), payload };
 }
-const needKey = () => { if (!state.key) throw new Error("Connect first"); };
-
 $("#send-btn").onclick = (e) => busy(e.target, async () => {
   needKey();
   const key = $("#ev-key").value.trim();
   const r = await api("/v1/events", { method: "POST", body: eventBody(), headers: key ? { "Idempotency-Key": key } : {} });
   const replayed = r.headers.get("Idempotent-Replayed") === "true";
-  $("#send-result").innerHTML = `<span class="mono">${r.status}</span> event <code>${esc(r.data.id.slice(0, 8))}</code>` +
-    (replayed ? ` · <b style="color:var(--warn)">replayed</b>: same key, no new event` : " · accepted");
-  refresh();
+  $("#send-result").innerHTML = replayed
+    ? `Already had an event with that key, so nothing new was created: <code>${esc(r.data.id.slice(0, 8))}</code>`
+    : `Accepted event <code>${esc(r.data.id.slice(0, 8))}</code>.`;
+  poll();
 });
-
 $("#burst-btn").onclick = (e) => busy(e.target, async () => {
   needKey();
   const base = eventBody();
   await Promise.all(Array.from({ length: 25 }, (_, i) =>
     api("/v1/events", { method: "POST", body: { ...base, payload: { ...base.payload, seq: i + 1 } } })));
-  $("#send-result").textContent = "25 events accepted. Watch them fan out.";
-  refresh();
+  $("#send-result").textContent = "Sent 25 events.";
+  poll();
 });
-
 $("#dup-btn").onclick = (e) => busy(e.target, async () => {
   needKey();
   const key = `dup-${Date.now()}`;
   const rs = await Promise.all(Array.from({ length: 5 }, () =>
     api("/v1/events", { method: "POST", body: eventBody(), headers: { "Idempotency-Key": key } })));
   const ids = new Set(rs.map((r) => r.data.id));
-  $("#send-result").innerHTML = `5 concurrent requests, key <code>${esc(key)}</code> → <b>${ids.size}</b> event. ` +
-    `${rs.filter((r) => r.headers.get("Idempotent-Replayed")).length} replayed.`;
-  refresh();
+  $("#send-result").innerHTML = `5 requests at once with key <code>${esc(key)}</code> made <span class="hl st delivered">${ids.size} event</span>.`;
+  poll();
 });
 
 /* ---------- chaos ---------- */
 function showChaos(cfg) {
   $("#fail").value = Math.round(cfg.fail_rate * 100); $("#fail-out").textContent = `${$("#fail").value}%`;
-  $("#lat").value = cfg.latency_ms; $("#lat-out").textContent = `${fmt(cfg.latency_ms)} ms`;
-  document.querySelectorAll("#presets .btn").forEach((b) =>
-    b.classList.toggle("active", +b.dataset.fail === cfg.fail_rate && +b.dataset.lat === cfg.latency_ms));
+  $("#lat").value = cfg.latency_ms; $("#lat-out").textContent = `${(cfg.latency_ms / 1000).toFixed(1).replace(".0", "")} s`;
+  $$("#presets .btn").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.fail === cfg.fail_rate && +b.dataset.lat === cfg.latency_ms));
+  const sick = cfg.fail_rate > 0 || cfg.latency_ms >= 10000;
+  $("#board").classList.toggle("sick", sick);
+  $("#n-chaos").textContent = cfg.fail_rate >= 1 ? "down: failing every request"
+    : cfg.fail_rate > 0 ? `failing ${Math.round(cfg.fail_rate * 100)}% of requests`
+    : cfg.latency_ms >= 10000 ? "too slow: answers after the timeout" : cfg.latency_ms ? `answering in ${(cfg.latency_ms / 1000).toFixed(1)} s` : "";
 }
 async function setChaos(cfg) {
   try {
@@ -394,89 +668,76 @@ async function setChaos(cfg) {
   } catch { $("#receiver-down").hidden = false; }
 }
 $("#fail").oninput = () => ($("#fail-out").textContent = `${$("#fail").value}%`);
-$("#lat").oninput = () => ($("#lat-out").textContent = `${fmt($("#lat").value)} ms`);
+$("#lat").oninput = () => ($("#lat-out").textContent = `${($("#lat").value / 1000).toFixed(1).replace(".0", "")} s`);
 $("#fail").onchange = () => setChaos({ fail_rate: $("#fail").value / 100 });
 $("#lat").onchange = () => setChaos({ latency_ms: +$("#lat").value });
 $("#presets").onclick = (e) => { const b = e.target.closest("button"); if (b) setChaos({ fail_rate: +b.dataset.fail, latency_ms: +b.dataset.lat }); };
 $("#rcv-url").textContent = RECEIVER;
 
-/* ---------- endpoints ---------- */
-function showSecret(s) { $("#secret").textContent = s; $("#secret-box").hidden = false; }
-async function loadEndpoints() {
-  const { data } = await api("/v1/endpoints");
-  $("#endpoint-list").innerHTML = data.length ? data.map((ep) =>
-    `<li><span class="url" title="${esc(ep.url)}">${esc(ep.url)}</span><span class="badge">${esc(ep.event_types.join(", "))}</span>
-     <button class="btn sm danger" data-del="${ep.id}" aria-label="Delete endpoint">Delete</button></li>`).join("")
-    : `<li class="dim">No endpoints: events are stored but go nowhere.</li>`;
+/* ---------- tabs ---------- */
+function showTab(name) {
+  state.tab = name;
+  $$("[role=tab]").forEach((t) => t.setAttribute("aria-selected", t.id === `tab-${name}`));
+  $$("[role=tabpanel]").forEach((p) => (p.hidden = p.id !== `p-${name}`));
+  poll();
 }
-$("#endpoint-list").onclick = (e) => {
-  const id = e.target.dataset.del; if (!id) return;
-  busy(e.target, async () => { await api(`/v1/endpoints/${id}`, { method: "DELETE" }); await loadEndpoints(); toast("Endpoint deleted"); });
+$(".tabs").onclick = (e) => { const t = e.target.closest("[role=tab]"); if (t) showTab(t.id.slice(4)); };
+$(".tabs").onkeydown = (e) => {
+  if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+  const tabs = $$("[role=tab]"), i = tabs.indexOf(document.activeElement);
+  const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+  next.focus(); showTab(next.id.slice(4));
 };
-$("#ep-add").onclick = (e) => busy(e.target, async () => {
-  needKey();
-  const types = $("#ep-types").value.split(",").map((s) => s.trim()).filter(Boolean);
-  const { data } = await api("/v1/endpoints", { method: "POST", body: { url: $("#ep-url").value.trim(), event_types: types } });
-  showSecret(data.secret); $("#ep-url").value = ""; await loadEndpoints();
-});
 
 /* ---------- deliveries ---------- */
-function label(d) {
-  if (d.status !== "pending") return d.status;
-  return d.attempts ? "retrying" : "pending";
-}
+const STATUS = { delivered: ["delivered", "✓ delivered"], failed: ["failed", "✗ gave up"], retrying: ["retrying", "↻ retrying"], queued: ["queued", "… queued"] };
+const statusOf = (d) => (d.status === "pending" ? (d.attempts ? "retrying" : "queued") : d.status);
+const pill = (d) => { const [c, t] = STATUS[statusOf(d)]; return `<span class="hl st ${c}">${t}</span>`; };
 function nextCell(d) {
-  if (d.status === "delivered") return `<span class="muted">${ago(d.updated_at)}</span>`;
-  if (d.status === "failed") return `<span class="err">gave up</span>`;
-  const s = inSec(d.next_attempt_at);
-  return s ? `<span class="mono">in ${s}s</span>` : `<span class="mono muted">now</span>`;
+  if (d.status === "delivered") return `<span class="hint">done</span>`;
+  if (d.status === "failed") return `<span class="hint">replay to try again</span>`;
+  const s = Math.max(0, Math.round((new Date(d.next_attempt_at) - Date.now()) / 1000));
+  return s ? `in ${s}s` : "now";
 }
-function render(rows) {
+const answer = (d) => d.last_error ? `<span class="err">${esc(d.last_error)}</span>` : d.last_status_code ? `${d.last_status_code} OK` : `<span class="hint">–</span>`;
+function renderDeliveries(rows) {
   $("#deliveries-empty").hidden = rows.length > 0;
   $("#deliveries").innerHTML = rows.map((d) => {
-    const fresh = !state.seen.has(d.id + d.status); state.seen.add(d.id + d.status);
-    const result = d.last_error ? `<span class="err">${esc(d.last_error)}</span>`
-      : d.last_status_code ? `<span class="code c2">${d.last_status_code}</span>` : `<span class="dim">–</span>`;
-    return `<tr data-id="${d.id}" class="${fresh ? "new" : ""}" tabindex="0">
-      <td><span class="pill ${label(d)}">${label(d)}</span></td>
-      <td>${esc(d.event_type)} <span class="mono dim">${esc(d.event_id.slice(0, 8))}</span></td>
-      <td class="mono">${d.attempts}</td><td>${result}</td><td>${nextCell(d)}</td>
-      <td class="muted">${ago(d.created_at)}</td></tr>`;
+    const sig = d.id + d.status + d.attempts, fresh = !state.seen.has(sig); state.seen.add(sig);
+    return `<tr class="click ${fresh ? "fresh" : ""}" data-id="${d.id}" tabindex="0">
+      <td>${pill(d)}</td><td>${esc(d.event_type)} <span class="id">${esc(d.event_id.slice(0, 8))}</span></td>
+      <td class="num">${d.attempts}</td><td>${answer(d)}</td><td>${nextCell(d)}</td><td class="hint">${ago(d.created_at)}</td></tr>`;
   }).join("");
 }
-document.querySelector(".tabs").onclick = (e) => {
+$("#d-filter").onclick = (e) => {
   const b = e.target.closest("button"); if (!b) return;
   state.filter = b.dataset.f;
-  document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-pressed", x === b));
-  refresh();
+  $$("#d-filter button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  poll();
 };
 $("#replay-btn").onclick = (e) => busy(e.target, async () => {
   needKey();
   const { data } = await api("/v1/deliveries/retry-failed", { method: "POST" });
-  toast(data.requeued ? `${data.requeued} dead-lettered deliveries requeued` : "Dead-letter queue is empty");
-  refresh();
+  toast(data.requeued ? `Replaying ${data.requeued} deliveries that gave up.` : "Nothing has given up. Nothing to replay.");
+  poll();
 });
 
-/* ---------- detail ---------- */
 async function openDetail(id) {
   state.detailId = id;
   const { data: d } = await api(`/v1/deliveries/${id}`);
-  $("#detail-title").innerHTML = `Delivery <span class="mono dim">${esc(d.id.slice(0, 8))}</span> <span class="pill ${label(d)}">${label(d)}</span>`;
+  $("#detail-title").innerHTML = `${esc(d.event_type)} ${pill(d)}`;
   $("#detail-retry").hidden = d.status !== "failed";
   $("#detail-body").innerHTML = `
     <dl>
-      <dt>Event</dt><dd>${esc(d.event_type)} · ${esc(d.event_id)}</dd>
-      <dt>webhook-id</dt><dd>${esc(d.event_id)} <span class="dim">(stable across retries)</span></dd>
-      <dt>Endpoint</dt><dd>${esc(d.endpoint_url)}</dd>
-      <dt>Attempts</dt><dd>${d.attempts}</dd>
+      <dt>webhook-id</dt><dd><code>${esc(d.event_id)}</code><br><span class="hint">the same on every retry, so their server can skip repeats</span></dd>
+      <dt>Endpoint</dt><dd><code>${esc(d.endpoint_url)}</code></dd>
+      <dt>Created</dt><dd>${clock(d.created_at)} (${ago(d.created_at)})</dd>
     </dl>
-    <div><p class="hint">Payload</p><pre>${esc(JSON.stringify(d.payload, null, 2))}</pre></div>
-    <div><p class="hint">Attempt log</p>
-      ${d.attempt_log.length ? `<ol class="timeline">${d.attempt_log.map((a, i) => `
-        <li class="${a.error ? "" : "ok"}"><b>#${i + 1}</b> · ${a.error ? `<span class="err">${esc(a.error)}</span>` : `<span class="code c2">${a.status_code}</span>`}
-        <span class="mono dim">· ${a.duration_ms} ms · ${new Date(a.created_at).toLocaleTimeString()}</span></li>`).join("")}</ol>`
-      : `<p class="dim">Not attempted yet.</p>`}
-    </div>`;
+    <div><h3>Every try</h3>${d.attempt_log.length ? `<ol class="steps">${d.attempt_log.map((a) =>
+      `<li>${a.error ? `<span class="err">${esc(a.error)}</span>` : `<span class="hl st delivered">${a.status_code} OK</span>`}
+       <span class="hint">after ${ms(a.duration_ms)}, at ${clock(a.created_at)}</span></li>`).join("")}</ol>`
+      : `<p class="hint">Not tried yet.</p>`}</div>
+    <div><h3>Payload</h3><pre>${esc(JSON.stringify(d.payload, null, 2))}</pre></div>`;
   if (!$("#detail").open) $("#detail").showModal();
 }
 $("#deliveries").onclick = (e) => { const tr = e.target.closest("tr"); if (tr) openDetail(tr.dataset.id).catch((x) => toast(x.message, true)); };
@@ -485,60 +746,318 @@ $("#detail-close").onclick = () => $("#detail").close();
 $("#detail").addEventListener("close", () => (state.detailId = null));
 $("#detail-retry").onclick = (e) => busy(e.target, async () => {
   await api(`/v1/deliveries/${state.detailId}/retry`, { method: "POST" });
-  toast("Requeued"); await openDetail(state.detailId); refresh();
+  toast("Retrying it now."); await openDetail(state.detailId); poll();
 });
 
 /* ---------- receiver inbox ---------- */
+let inbox = [];
 async function loadInbox() {
   try {
-    const items = await (await receiver("/inbox")).json();
+    inbox = await (await receiver("/inbox")).json();
     $("#receiver-down").hidden = true;
-    $("#inbox-empty").hidden = items.length > 0;
-    $("#inbox").innerHTML = items.slice(0, 60).map((m) => `
-      <li><span class="code c${String(m.status)[0]}">${m.status}</span>
-        <span>${esc(m.type)} <span class="mono dim">${esc(String(m.id).slice(0, 8))}</span></span>
-        ${m.times_processed > 1 ? `<span class="badge dup" title="Processed ${m.times_processed}× - dedupe on webhook-id">dup ×${m.times_processed}</span>` : "<span></span>"}
-        ${m.signature_valid === true ? `<span class="badge sig">sig ✓</span>` : m.signature_valid === false ? `<span class="badge badsig">sig ✗</span>` : `<span class="badge">unsigned check</span>`}
-      </li>`).join("");
-  } catch { $("#receiver-down").hidden = false; }
+  } catch { $("#receiver-down").hidden = false; return; }
+  $("#inbox-empty").hidden = inbox.length > 0;
+  $("#inbox").innerHTML = inbox.slice(0, 24).map((m) => `
+    <li class="${m.status >= 300 ? "bad" : ""}">
+      <div class="big">${m.status >= 300 ? `${m.status} sent back` : "200 OK"}</div>
+      <div>${esc(m.type)} <span class="id">${esc(String(m.id).slice(0, 8))}</span></div>
+      ${m.signature_valid === true ? `<div class="tag">✓ signature checks out</div>` : m.signature_valid === false ? `<div class="tag err">✗ signature wrong</div>` : ""}
+      ${m.times_processed > 1 ? `<div class="tag"><span class="hl">handled ${m.times_processed}× (duplicate)</span></div>` : ""}
+      <div class="hint">${ago(m.at * 1000)}</div>
+    </li>`).join("");
 }
 $("#inbox-clear").onclick = () => receiver("/inbox", { method: "DELETE" }).then(loadInbox);
 
-/* ---------- stats + loop ---------- */
-function spark() {
-  const v = state.rates, max = Math.max(1, ...v);
-  const pts = v.map((y, i) => `${(i / Math.max(1, v.length - 1)) * 120},${42 - (y / max) * 38}`).join(" ");
-  $("#spark").innerHTML = v.length > 1
-    ? `<polyline points="0,44 ${pts} 120,44" fill="rgba(124,243,192,.08)" stroke="none"/><polyline points="${pts}" fill="none" stroke="#7cf3c0" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`
-    : "";
+/* ---------- events explorer ---------- */
+const counts = (e) => [
+  e.delivered && `<span class="hl st delivered">✓ ${e.delivered}</span>`,
+  e.pending && `<span class="hl st retrying">↻ ${e.pending}</span>`,
+  e.failed && `<span class="hl st failed">✗ ${e.failed}</span>`,
+].filter(Boolean).join(" ") || `<span class="hint">no endpoint wanted it</span>`;
+async function loadEvents(more = false) {
+  const params = new URLSearchParams({ limit: "50" });
+  if (state.query) params.set("q", state.query);
+  if (more && state.events.length) params.set("before", state.events.at(-1).created_at);
+  const { data } = await api(`/v1/events?${params}`);
+  state.events = more ? [...state.events, ...data] : data;
+  $("#ev-more").hidden = data.length < 50;
+  await renderEvents();
+}
+async function renderEvents() {
+  const rows = state.events;
+  $("#events-empty").hidden = rows.length > 0;
+  $("#events-empty").textContent = state.query ? `Nothing matches “${state.query}”.` : "No events yet. Send one from the left.";
+  $("#ev-count").textContent = rows.length ? `${rows.length}${$("#ev-more").hidden ? "" : "+"} shown` : "";
+  let open = "";
+  if (state.openEvent) {
+    const ev = rows.find((r) => r.id === state.openEvent);
+    if (ev) {
+      const { data: ds } = await api(`/v1/deliveries?event_id=${ev.id}`);
+      open = `<tr class="expand"><td colspan="4"><div style="display:grid;gap:12px;padding:6px 2px 10px">
+        <div class="row"><strong>ID</strong> <code>${esc(ev.id)}</code>
+          <button class="btn sm" data-resend="${ev.id}" style="margin-left:auto">Send it again</button></div>
+        <pre>${esc(JSON.stringify(ev.payload, null, 2))}</pre>
+        ${ds.length ? `<table><thead><tr><th>Status</th><th>Endpoint</th><th class="num">Tries</th><th>Last answer</th></tr></thead><tbody>
+          ${ds.map((d) => `<tr class="click" data-id="${d.id}"><td>${pill(d)}</td><td><code>${esc(d.endpoint_url)}</code></td><td class="num">${d.attempts}</td><td>${answer(d)}</td></tr>`).join("")}
+          </tbody></table>` : `<p class="hint">No endpoint subscribes to this event type. “Send it again” delivers to any that do now.</p>`}
+      </div></td></tr>`;
+    }
+  }
+  $("#events").innerHTML = rows.map((e) => `
+    <tr class="click" data-ev="${e.id}" tabindex="0" aria-expanded="${e.id === state.openEvent}">
+      <td><strong>${esc(e.event_type)}</strong> <span class="id">${esc(e.id.slice(0, 8))}</span></td>
+      <td>${e.idempotency_key ? `<code>${esc(e.idempotency_key)}</code>` : `<span class="hint">none</span>`}</td>
+      <td>${counts(e)}</td><td class="hint">${ago(e.created_at)}</td></tr>
+    ${e.id === state.openEvent ? open : ""}`).join("");
+}
+$("#events").onclick = (e) => {
+  const rs = e.target.closest("[data-resend]");
+  if (rs) return busy(rs, async () => {
+    const { data } = await api(`/v1/events/${rs.dataset.resend}/resend`, { method: "POST" });
+    toast(data.queued ? `Sending it again to ${data.queued} endpoint${data.queued > 1 ? "s" : ""}.` : "No endpoint subscribes to this event type.");
+    await loadEvents();
+  });
+  const d = e.target.closest("tr[data-id]");
+  if (d) return openDetail(d.dataset.id).catch((x) => toast(x.message, true));
+  const tr = e.target.closest("tr[data-ev]");
+  if (tr) { state.openEvent = state.openEvent === tr.dataset.ev ? null : tr.dataset.ev; renderEvents().catch((x) => toast(x.message, true)); }
+};
+$("#events").onkeydown = (e) => { if (e.key === "Enter" && e.target.dataset.ev) e.target.click(); };
+let searchTimer;
+$("#ev-search").oninput = (e) => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { state.query = e.target.value.trim(); state.openEvent = null; loadEvents().catch((x) => toast(x.message, true)); }, 250);
+};
+$("#ev-more").onclick = (e) => busy(e.target, () => loadEvents(true));
+
+/* ---------- charts (hand-drawn SVG, one axis each, hover tooltip, table view) ---------- */
+const niceMax = (v) => { const p = 10 ** Math.floor(Math.log10(Math.max(v, 1))); return [1, 2, 5, 10].map((m) => m * p).find((x) => x >= v); };
+function series(rows) {
+  const step = state.bucket, end = Math.floor(Date.now() / 1000 / step) * step, out = [];
+  const byT = new Map(rows.map((r) => [Math.round(new Date(r.t) / 1000), r]));
+  for (let t = end - state.win + step; t <= end; t += step)
+    out.push(byT.get(t) ?? { t: new Date(t * 1000).toISOString(), delivered: 0, failed: 0, p50_ms: null, p95_ms: null });
+  return out;
+}
+function frame(el, data, max, fmtY) {
+  const W = Math.max(320, el.clientWidth), H = 210, m = { l: 48, r: 64, t: 10, b: 28 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b, bw = iw / data.length;
+  const y = (v) => m.t + ih - (v / max) * ih, x = (i) => m.l + i * bw;
+  let g = "";
+  for (const v of [0, max / 2, max]) {
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="${v ? "#dbe5f1" : INK}" stroke-width="${v ? 1 : 2}" ${v ? 'stroke-dasharray="4 5"' : 'filter="url(#rough2)"'}/>`;
+    g += `<text x="${m.l - 8}" y="${y(v) + 5}" text-anchor="end">${fmtY(v)}</text>`;
+  }
+  for (const i of [0, Math.floor(data.length / 2), data.length - 1])
+    g += `<text x="${x(i) + bw / 2}" y="${H - 6}" text-anchor="middle">${clock(data[i].t)}</text>`;
+  return { W, H, m, iw, ih, bw, x, y, g };
+}
+function hover(el, data, f, render) {
+  const tip = $("#tip");
+  el.onmousemove = (ev) => {
+    const r = el.getBoundingClientRect(), i = Math.floor((ev.clientX - r.left - f.m.l) / f.bw);
+    const cross = el.querySelector(".cross");
+    if (i < 0 || i >= data.length) { tip.className = ""; if (cross) cross.style.opacity = 0; return; }
+    if (cross) { cross.setAttribute("x1", f.x(i) + f.bw / 2); cross.setAttribute("x2", f.x(i) + f.bw / 2); cross.style.opacity = 1; }
+    tip.innerHTML = `<strong>${clock(data[i].t)}</strong><br>${render(data[i])}`;
+    tip.style.left = `${Math.min(ev.clientX + 16, innerWidth - 200)}px`; tip.style.top = `${ev.clientY - 14}px`; tip.className = "on";
+  };
+  el.onmouseleave = () => { tip.className = ""; const c = el.querySelector(".cross"); if (c) c.style.opacity = 0; };
+}
+function drawThroughput(data) {
+  const el = $("#chart-throughput"), max = niceMax(Math.max(4, ...data.map((d) => d.delivered + d.failed)));
+  const f = frame(el, data, max, (v) => fmt(v));
+  let bars = "";
+  data.forEach((d, i) => {
+    const x = f.x(i) + 1, w = Math.max(1.5, f.bw - 2), base = f.y(0);
+    if (d.delivered) bars += `<rect x="${x}" y="${f.y(d.delivered)}" width="${w}" height="${base - f.y(d.delivered)}" fill="${PEN}"/>`;
+    if (d.failed) {
+      const top = f.y(d.delivered + d.failed), bottom = f.y(d.delivered) - (d.delivered ? 2 : 0);
+      bars += `<rect x="${x}" y="${top}" width="${w}" height="${Math.max(1, bottom - top)}" fill="url(#hatch)" stroke="${RED}" stroke-width="1.4"/>`;
+    }
+  });
+  el.innerHTML = `<svg width="${f.W}" height="${f.H}" role="img" aria-label="Delivery attempts per ${state.bucket} seconds, delivered and failed">
+    ${f.g}<g filter="url(#rough2)">${bars}</g><line class="cross" y1="${f.m.t}" y2="${f.m.t + f.ih}" stroke="${INK}" stroke-dasharray="3 4" opacity="0"/></svg>`;
+  hover(el, data, f, (d) => `${fmt(d.delivered)} delivered<br>${fmt(d.failed)} failed`);
+}
+function drawLatency(data) {
+  const el = $("#chart-latency"), max = niceMax(Math.max(50, ...data.map((d) => d.p95_ms ?? 0)));
+  const f = frame(el, data, max, (v) => ms(v));
+  const line = (k) => {
+    let d = "", pen = false;
+    data.forEach((p, i) => {
+      if (p[k] == null) { pen = false; return; }
+      d += `${pen ? "L" : "M"}${(f.x(i) + f.bw / 2).toFixed(1)} ${f.y(p[k]).toFixed(1)} `; pen = true;
+    });
+    return d;
+  };
+  const last = (k) => { for (let i = data.length - 1; i >= 0; i--) if (data[i][k] != null) return [i, data[i][k]]; return null; };
+  let labels = "", dots = "";
+  for (const [k, c, name] of [["p50_ms", PEN, "p50"], ["p95_ms", "#d9480f", "p95"]]) {
+    const l = last(k); if (!l) continue;
+    const cx = f.x(l[0]) + f.bw / 2, cy = f.y(l[1]);
+    dots += `<circle cx="${cx}" cy="${cy}" r="4.5" fill="${c}" stroke="#fff" stroke-width="2"/>`;
+    labels += `<text x="${cx + 9}" y="${cy + (k === "p95_ms" ? -4 : 14)}" style="fill:${INK}">${name} ${ms(l[1])}</text>`;
+  }
+  el.innerHTML = `<svg width="${f.W}" height="${f.H}" role="img" aria-label="Median and 95th percentile response time">
+    ${f.g}<g fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" filter="url(#rough2)">
+      <path d="${line("p50_ms")}" stroke="${PEN}"/><path d="${line("p95_ms")}" stroke="#d9480f"/></g>
+    ${dots}${labels}<line class="cross" y1="${f.m.t}" y2="${f.m.t + f.ih}" stroke="${INK}" stroke-dasharray="3 4" opacity="0"/></svg>`;
+  hover(el, data, f, (d) => d.p50_ms == null ? "no tries" : `median ${ms(d.p50_ms)}<br>p95 ${ms(d.p95_ms)}`);
+}
+async function loadCharts() {
+  const { data } = await api(`/v1/metrics?window=${state.win}&bucket=${state.bucket}`);
+  const s = series(data);
+  drawThroughput(s); drawLatency(s);
+  $("#metrics-table").innerHTML = data.slice().reverse().map((r) =>
+    `<tr><td>${clock(r.t)}</td><td class="num">${r.delivered}</td><td class="num">${r.failed}</td><td class="num">${ms(r.p50_ms)}</td><td class="num">${ms(r.p95_ms)}</td></tr>`).join("")
+    || `<tr><td colspan="5" class="hint">No tries in this time range.</td></tr>`;
+}
+$("#win").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  state.win = +b.dataset.w; state.bucket = +b.dataset.b;
+  $$("#win button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  loadCharts().catch((x) => toast(x.message, true));
+};
+addEventListener("resize", () => { if (state.tab === "charts" && state.key) loadCharts().catch(() => {}); });
+
+/* ---------- endpoints + health ---------- */
+async function loadEndpoints() {
+  const { data } = await api("/v1/endpoints/health");
+  $("#endpoints-empty").hidden = data.length > 0;
+  $("#endpoints").innerHTML = data.map((h) => {
+    const rate = h.attempts ? h.successes / h.attempts : null;
+    const cls = rate == null ? "" : rate >= .95 ? "" : rate >= .7 ? "mid" : "low";
+    return `<tr>
+      <td><code>${esc(h.url)}</code><br><span class="hint">${esc(h.event_types.join(", "))}</span></td>
+      <td>${rate == null ? `<span class="hint">no tries yet</span>`
+        : `<span class="meter ${cls}" role="img" aria-label="${Math.round(rate * 100)}% delivered"><i style="width:${rate * 100}%"></i></span> ${Math.round(rate * 100)}%`}</td>
+      <td class="num">${ms(h.p50_ms)}</td><td class="num">${ms(h.p95_ms)}</td><td class="num">${fmt(h.attempts)}</td>
+      <td class="hint">${h.last_attempt_at ? ago(h.last_attempt_at) : "never"}</td>
+      <td><button class="btn sm" data-del="${h.id}">Delete</button></td></tr>`;
+  }).join("");
+}
+$("#endpoints").onclick = (e) => {
+  const b = e.target.closest("[data-del]"); if (!b) return;
+  busy(b, async () => { await api(`/v1/endpoints/${b.dataset.del}`, { method: "DELETE" }); toast("Endpoint deleted."); await loadEndpoints(); });
+};
+$("#ep-add").onclick = (e) => busy(e.target, async () => {
+  needKey();
+  const types = $("#ep-types").value.split(",").map((s) => s.trim()).filter(Boolean);
+  const { data } = await api("/v1/endpoints", { method: "POST", body: { url: $("#ep-url").value.trim(), event_types: types } });
+  $("#secret").textContent = data.secret; $("#secret-box").hidden = false; $("#ep-url").value = "";
+  toast("Endpoint added."); await loadEndpoints();
+});
+
+/* ---------- signature checker (WebCrypto, runs locally) ---------- */
+const b64 = { dec: (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)), enc: (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))) };
+async function signWith(secret, id, ts, body) {
+  const key = await crypto.subtle.importKey("raw", b64.dec(secret.replace(/^whsec_/, "")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return "v1," + b64.enc(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${id}.${ts}.${body}`)));
+}
+$("#v-load").onclick = (e) => busy(e.target, async () => {
+  await loadInbox();
+  const m = inbox.find((x) => x.headers?.["webhook-signature"]);
+  if (!m) throw new Error("Their server hasn't received a webhook yet. Send an event first.");
+  $("#v-id").value = m.headers["webhook-id"]; $("#v-ts").value = m.headers["webhook-timestamp"];
+  $("#v-sig").value = m.headers["webhook-signature"]; $("#v-body").value = m.body;
+  $("#v-secret").value ||= localStorage.getItem("hc_secret") || "";
+  $("#v-check").click();
+});
+$("#v-tamper").onclick = () => {
+  const b = $("#v-body").value; if (!b) return toast("Load or paste a webhook first.", true);
+  const i = b.search(/\d/), j = i >= 0 ? i : b.length - 2;
+  $("#v-body").value = b.slice(0, j) + (b[j] === "9" ? "8" : i >= 0 ? String(+b[j] + 1) : "!") + b.slice(j + 1);
+  $("#v-check").click();
+};
+$("#v-check").onclick = async () => {
+  const v = $("#v-verdict"), [secret, id, ts, sig, body] = ["#v-secret", "#v-id", "#v-ts", "#v-sig", "#v-body"].map((s) => $(s).value.trim() === "" ? "" : $(s).value);
+  v.hidden = false;
+  $("#v-math").textContent = `HMAC-SHA256(secret, "${id}.${ts}.${body.length > 60 ? body.slice(0, 60) + "…" : body}")`;
+  if (!secret || !id || !ts || !sig) { v.className = "verdict bad"; v.innerHTML = `<div class="big">✗ Something's missing</div><div>Fill in the secret, webhook-id, timestamp and signature.</div>`; return; }
+  let expected;
+  try { expected = await signWith(secret.trim(), id.trim(), ts.trim(), body); }
+  catch { v.className = "verdict bad"; v.innerHTML = `<div class="big">✗ That secret isn't valid</div><div>It should look like <code>whsec_</code> followed by base64.</div>`; return; }
+  const match = sig.trim().split(/\s+/).includes(expected);
+  const age = Math.round(Date.now() / 1000 - Number(ts));
+  const fresh = Math.abs(age) <= 300;
+  v.className = `verdict ${match && fresh ? "ok" : "bad"}`;
+  v.innerHTML = match
+    ? `<div class="big">${fresh ? "✓ Signature matches" : "✗ Signature matches, but it's too old"}</div>
+       <div class="hint">${fresh ? `Sent ${age}s ago, inside the 5-minute window.` : `Sent ${fmt(age)}s ago. A receiver should reject it as a possible replay.`}</div>`
+    : `<div class="big">✗ Signature doesn't match</div><div class="hint">The body, ID, timestamp or secret differs from what was signed. Expected:</div><code style="word-break:break-all">${esc(expected)}</code>`;
+};
+const SNIPPETS = {
+  python: `import base64, hashlib, hmac, time
+
+def verify(secret: str, headers: dict, body: str) -> bool:
+    msg_id = headers["webhook-id"]
+    ts = int(headers["webhook-timestamp"])
+    if abs(time.time() - ts) > 300:
+        return False  # too old: possible replay
+    key = base64.b64decode(secret.removeprefix("whsec_"))
+    mac = hmac.new(key, f"{msg_id}.{ts}.{body}".encode(), hashlib.sha256)
+    expected = "v1," + base64.b64encode(mac.digest()).decode()
+    return any(hmac.compare_digest(expected, s)
+               for s in headers["webhook-signature"].split())
+
+# Then dedupe: skip the event if you've already handled this webhook-id.`,
+  node: `import crypto from "node:crypto";
+
+export function verify(secret, headers, body) {
+  const id = headers["webhook-id"];
+  const ts = Number(headers["webhook-timestamp"]);
+  if (Math.abs(Date.now() / 1000 - ts) > 300) return false; // possible replay
+  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
+  const expected = "v1," + crypto.createHmac("sha256", key)
+    .update(\`\${id}.\${ts}.\${body}\`).digest("base64");
+  return headers["webhook-signature"].split(" ").some((s) =>
+    s.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(s), Buffer.from(expected)));
 }
 
-async function refresh() {
-  if (!state.key) return;
+// Use the raw request body, not re-serialized JSON.`,
+};
+function showSnippet() { $("#snippet").textContent = SNIPPETS[state.lang]; }
+$("#lang").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  state.lang = b.dataset.l; $$("#lang button").forEach((x) => x.setAttribute("aria-pressed", x === b)); showSnippet();
+};
+$("#copy-snippet").onclick = () => navigator.clipboard.writeText(SNIPPETS[state.lang]).then(() => toast("Code copied."), () => toast("Couldn't copy. Select the code instead.", true));
+
+/* ---------- the poll loop ---------- */
+let ticks = 0, polling = false;
+async function poll(force = false) {
+  if (!state.key || polling) return;
+  polling = true;
   try {
     const q = new URLSearchParams({ limit: "100", ...(state.filter && { status: state.filter }) });
-    const [{ data: s }, { data: rows }] = await Promise.all([api("/v1/stats"), api(`/v1/deliveries?${q}`)]);
-    $("#s-events").textContent = fmt(s.events);
-    $("#s-pending").textContent = fmt(s.pending);
-    $("#s-delivered").textContent = fmt(s.delivered);
-    $("#s-failed").textContent = fmt(s.failed);
-    $("#s-rate").textContent = fmt(s.attempts_last_minute);
-    $("#s-rate-sub").textContent = s.attempts_last_minute
-      ? `${Math.round((100 * s.successes_last_minute) / s.attempts_last_minute)}% succeeded, last 60s` : "last 60 seconds";
-    ["pending", "delivered", "failed"].forEach((k) => ($(`#n-${k}`).textContent = s[k] || ""));
-    state.rates = [...state.rates, s.attempts_last_minute].slice(-60); spark();
-    render(rows);
+    const [{ data: s }, { data: rows }] = await Promise.all([api("/v1/stats"), api(`/v1/deliveries?${q}`), tailAttempts()]);
+    if (state.lastEvents != null && s.events > state.lastEvents)
+      for (let i = 0; i < Math.min(s.events - state.lastEvents, 20); i++) launch(["app", "api", "queue"], INK, i * 90);
+    state.lastEvents = s.events;
+    for (const k of ["events", "pending", "delivered", "failed"]) $(`#n-${k}`).textContent = fmt(s[k]);
+    $("#n-rate").textContent = fmt(s.attempts_last_minute);
+    for (const k of ["pending", "delivered", "failed"]) $(`#c-${k}`).textContent = s[k] ? fmt(s[k]) : "";
+    renderDeliveries(rows);
+    if (state.tab === "deliveries") await loadInbox();
+    if (state.tab === "events" && (force || ticks % 3 === 0) && !$("#ev-more").dataset.paged) await loadEvents();
+    if (state.tab === "charts" && (force || ticks % 3 === 0)) await loadCharts();
+    if (state.tab === "endpoints" && (force || ticks % 3 === 0)) await loadEndpoints();
     $("#live").classList.add("on"); $("#live span").textContent = "live";
   } catch (e) {
-    $("#live").classList.remove("on"); $("#live span").textContent = "offline";
-    if (/Invalid API key/.test(e.message)) { toast("Saved API key no longer valid", true); $("#disconnect").click(); }
-  }
+    $("#live").classList.remove("on"); $("#live span").textContent = "can't reach the API";
+    if (/Invalid API key/.test(e.message)) { toast("The saved API key no longer works. Start a new demo.", true); $("#disconnect").click(); }
+  } finally { polling = false; ticks++; }
 }
+$("#ev-more").addEventListener("click", () => ($("#ev-more").dataset.paged = "1"));
+$("#ev-search").addEventListener("input", () => delete $("#ev-more").dataset.paged);
 
-fetch(RECEIVER + "/config").then((r) => r.json()).then(showChaos).catch(() => ($("#receiver-down").hidden = false));
+$("#v-secret").value = localStorage.getItem("hc_secret") || "";
+showSnippet();
+receiver("/config").then((r) => r.json()).then(showChaos).catch(() => ($("#receiver-down").hidden = false));
 setConnected(!!state.key);
-setInterval(() => { if (!document.hidden) { refresh(); loadInbox(); } }, 1000);
-loadInbox();
+setInterval(() => { if (!document.hidden) poll(); }, 1000);
 </script>
 </body>
 </html>

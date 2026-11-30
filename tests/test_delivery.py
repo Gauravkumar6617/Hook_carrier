@@ -181,3 +181,49 @@ async def test_stats_and_tenant_isolation(client, auth):
     [d] = await deliveries()
     assert (await client.get("/v1/deliveries", headers=other_auth)).json() == []
     assert (await client.get(f"/v1/deliveries/{d.id}", headers=other_auth)).status_code == 404
+
+
+# --- explorer, resend, metrics, health ------------------------------------------------
+
+
+async def test_event_search_with_delivery_counts(client, auth):
+    await add_endpoint(client, auth)
+    await client.post("/v1/events", json=EVENT, headers=auth)
+    await client.post("/v1/events", json={"event_type": "user.created",
+                                          "payload": {"email": "ada@example.com"}}, headers=auth)
+    rows = (await client.get("/v1/events", headers=auth)).json()
+    assert [r["event_type"] for r in rows] == ["user.created", "order.paid"]
+    assert rows[0]["pending"] == 1 and rows[0]["delivered"] == 0
+    by_payload = (await client.get("/v1/events?q=ada@", headers=auth)).json()
+    assert [r["event_type"] for r in by_payload] == ["user.created"]
+    older = (await client.get(f"/v1/events?before={rows[0]['created_at']}", headers=auth)).json()
+    assert [r["event_type"] for r in older] == ["order.paid"]
+
+
+async def test_resend_requeues_and_reaches_new_endpoints(client, auth):
+    await add_endpoint(client, auth)
+    event = (await client.post("/v1/events", json=EVENT, headers=auth)).json()
+    async with receiver(200) as rc:
+        await run_once(rc)
+    await add_endpoint(client, auth, url="https://8.8.8.8/hook")  # added after the event
+    resp = await client.post(f"/v1/events/{event['id']}/resend", headers=auth)
+    assert resp.json() == {"queued": 2}
+    ds = (await client.get(f"/v1/deliveries?event_id={event['id']}", headers=auth)).json()
+    assert sorted((d["status"], d["attempts"]) for d in ds) == [("pending", 0), ("pending", 0)]
+
+
+async def test_metrics_and_endpoint_health(client, auth):
+    ep = await add_endpoint(client, auth)
+    for _ in range(2):
+        await client.post("/v1/events", json=EVENT, headers=auth)
+    async with receiver(500, 200) as rc:
+        await run_once(rc)
+    buckets = (await client.get("/v1/metrics", headers=auth)).json()
+    assert sum(b["delivered"] for b in buckets) == 1 and sum(b["failed"] for b in buckets) == 1
+    assert buckets[-1]["p95_ms"] is not None
+    feed = (await client.get("/v1/attempts", headers=auth)).json()
+    assert sorted(a["error"] or "ok" for a in feed) == ["HTTP 500", "ok"]
+    after = (await client.get(f"/v1/attempts?after={feed[0]['created_at']}", headers=auth)).json()
+    assert after == []
+    [h] = (await client.get("/v1/endpoints/health", headers=auth)).json()
+    assert (h["id"], h["attempts"], h["successes"]) == (ep["id"], 2, 1)

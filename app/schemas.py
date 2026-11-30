@@ -32,6 +32,12 @@ class EventOut(BaseModel):
     created_at: datetime
 
 
+class EventSummary(EventOut):
+    pending: int
+    delivered: int
+    failed: int
+
+
 class EndpointCreate(BaseModel):
     url: str = Field(max_length=2000, examples=["https://example.com/webhooks"])
     event_types: list[str] = Field(
@@ -89,3 +95,28 @@ class Stats(BaseModel):
     failed: int
     attempts_last_minute: int
     successes_last_minute: int
+
+
+class MetricBucket(BaseModel):
+    t: datetime
+    delivered: int
+    failed: int
+    p50_ms: float | None
+    p95_ms: float | None
+
+
+class EndpointHealth(BaseModel):
+    id: uuid.UUID
+    url: str
+    event_types: list[str]
+    attempts: int
+    successes: int
+    p50_ms: float | None
+    p95_ms: float | None
+    last_attempt_at: datetime | None
+
+
+class AttemptFeedItem(AttemptOut):
+    id: uuid.UUID
+    delivery_id: uuid.UUID
+    delivery_status: str

@@ -1,14 +1,21 @@
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
 from app.models import App, Attempt, Delivery, Endpoint, Event
-from app.schemas import DeliveryDetail, DeliveryOut, Stats
+from app.schemas import (
+    AttemptFeedItem,
+    AttemptOut,
+    DeliveryDetail,
+    DeliveryOut,
+    MetricBucket,
+    Stats,
+)
 from app.security import get_current_app
 
 router = APIRouter(prefix="/v1", tags=["deliveries"])
@@ -33,6 +40,7 @@ def _out(d: Delivery, event_type: str, url: str) -> dict:
 @router.get("/deliveries", response_model=list[DeliveryOut])
 async def list_deliveries(
     status_filter: Literal["pending", "delivered", "failed"] | None = Query(None, alias="status"),
+    event_id: uuid.UUID | None = None,
     limit: int = Query(50, ge=1, le=200),
     app: App = Depends(get_current_app),
     session: AsyncSession = Depends(get_session),
@@ -41,6 +49,8 @@ async def list_deliveries(
     q = _ROW.where(Delivery.app_id == app.id).order_by(Delivery.created_at.desc()).limit(limit)
     if status_filter:
         q = q.where(Delivery.status == status_filter)
+    if event_id:
+        q = q.where(Delivery.event_id == event_id)
     return [_out(d, t, u) for d, t, u, _ in await session.execute(q)]
 
 
@@ -127,3 +137,53 @@ async def stats(
         attempts_last_minute=attempts,
         successes_last_minute=successes,
     )
+
+
+METRICS = text("""
+    SELECT to_timestamp(floor(extract(epoch FROM a.created_at) / :bucket) * :bucket) AS t,
+           count(*) FILTER (WHERE a.error IS NULL)     AS delivered,
+           count(*) FILTER (WHERE a.error IS NOT NULL) AS failed,
+           percentile_cont(0.5)  WITHIN GROUP (ORDER BY a.duration_ms) AS p50_ms,
+           percentile_cont(0.95) WITHIN GROUP (ORDER BY a.duration_ms) AS p95_ms
+      FROM attempts a JOIN deliveries d ON d.id = a.delivery_id
+     WHERE d.app_id = :app_id AND a.created_at > now() - make_interval(secs => :window)
+  GROUP BY 1 ORDER BY 1
+""")
+
+
+@router.get("/metrics", response_model=list[MetricBucket])
+async def metrics(
+    window: int = Query(600, ge=60, le=86_400, description="Seconds of history"),
+    bucket: int = Query(10, ge=1, le=3600, description="Seconds per bucket"),
+    app: App = Depends(get_current_app),
+    session: AsyncSession = Depends(get_session),
+) -> list[dict]:
+    """Attempts per time bucket (delivered vs failed) and p50/p95 latency. Empty buckets omitted."""
+    rows = await session.execute(
+        METRICS, {"app_id": app.id, "window": float(window), "bucket": float(bucket)}
+    )
+    return [dict(r._mapping) for r in rows]
+
+
+@router.get("/attempts", response_model=list[AttemptFeedItem])
+async def recent_attempts(
+    after: datetime | None = Query(None, description="Only attempts made after this time"),
+    limit: int = Query(100, ge=1, le=500),
+    app: App = Depends(get_current_app),
+    session: AsyncSession = Depends(get_session),
+) -> list[dict]:
+    """Newest attempts first. The dashboard tails this to animate each send."""
+    q = (
+        select(Attempt, Delivery.status)
+        .join(Delivery, Delivery.id == Attempt.delivery_id)
+        .where(Delivery.app_id == app.id)
+        .order_by(Attempt.created_at.desc())
+        .limit(limit)
+    )
+    if after:
+        q = q.where(Attempt.created_at > after)
+    return [
+        {**AttemptOut.model_validate(a).model_dump(), "id": a.id,
+         "delivery_id": a.delivery_id, "delivery_status": st}
+        for a, st in await session.execute(q)
+    ]

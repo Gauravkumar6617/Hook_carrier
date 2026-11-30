@@ -51,6 +51,10 @@ async def webhook(request: Request) -> Response:
         "status": status,
         "times_processed": processed[msg_id],
         "signature_valid": verify(config.secret, request.headers, body) if config.secret else None,
+        # Raw material for the dashboard's signature checker.
+        "headers": {k: request.headers.get(k) for k in
+                    ("webhook-id", "webhook-timestamp", "webhook-signature")},
+        "body": body[:8192],
     })
     return Response(status_code=status)
 

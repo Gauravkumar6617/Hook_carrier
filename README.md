@@ -16,7 +16,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Open **http://localhost:8000** for the live dashboard. API docs are at http://localhost:8000/docs.
+Open **http://localhost:8000** for the live dashboard (one HTML file, no build step). API docs are at http://localhost:8000/docs.
 
 `port 5432 already in use`? A local Postgres is running. Stop it, or change the host side
 of the mapping in `docker-compose.yml` (e.g. `"5433:5432"`) and use `localhost:5433` in tests.
@@ -24,16 +24,23 @@ of the mapping in `docker-compose.yml` (e.g. `"5433:5432"`) and use `localhost:5
 ## The 2-minute demo
 
 The dashboard drives the whole system, and a bundled mock receiver plays the customer's server.
+It's drawn like a whiteboard sketch: the system diagram at the top is live, and every
+delivery attempt travels along it as a packet (red ones bounce back to the queue or fall
+into the dead-letter bin). Below it are five tabs: **Deliveries** (feed + what the
+receiver got), **Events** (search, inspect, send again), **Charts** (attempts and p50/p95
+response time), **Endpoints** (health per endpoint) and **Check a signature** (verifies a
+real webhook in the browser with WebCrypto, with Python and Node snippets).
 
-1. **Create demo tenant.** This creates a tenant and registers the mock receiver as an endpoint.
+1. **Start a demo.** This creates a tenant and registers the mock receiver as an endpoint.
    The receiver gets the signing secret, so the inbox shows `sig ✓` on every webhook.
-2. **Duplicate ×5.** Five parallel requests share one `Idempotency-Key` and produce one event.
-3. **Outage**, then **Burst ×25.** Every delivery fails and retries with growing backoff,
-   then lands in the dead-letter queue. Switch back to **Healthy** and click **Replay DLQ**.
-4. **Slow 12s.** The receiver answers after the worker's 10s timeout, so it processes the
-   webhook but the worker retries anyway. The inbox marks the duplicates (`dup ×2`),
+2. **Send 5 duplicates.** Five parallel requests share one `Idempotency-Key` and produce one event.
+3. **Down**, then **Send 25.** Every delivery fails and retries with growing backoff,
+   then lands in the dead-letter queue. Switch back to **Healthy** and click **Replay everything that gave up**.
+4. **Too slow.** The receiver answers after the worker's 10s timeout, so it processes the
+   webhook but the worker retries anyway. The receiver's notes mark the duplicates (`handled 2×`),
    which is why receivers dedupe on `webhook-id`.
-5. Click any delivery to see its payload and the full attempt timeline.
+5. Click any delivery to see its payload and every try. Open **Check a signature**, load
+   the last webhook, then **Change one character** to watch verification fail.
 
 Kill the workers mid-load from a terminal:
 
@@ -88,11 +95,16 @@ Your app --POST /v1/events--> API --one transaction--> events + deliveries (Post
 | GET | `/v1/endpoints` | API key | List endpoints |
 | DELETE | `/v1/endpoints/{id}` | API key | Remove an endpoint |
 | POST | `/v1/events` | API key | Accept an event (`Idempotency-Key` optional); 202 |
+| GET | `/v1/events?q=&before=` | API key | Search events (type, ID, key, payload) with delivery counts |
 | GET | `/v1/events/{id}` | API key | Read one event |
+| POST | `/v1/events/{id}/resend` | API key | Send an event again to every endpoint subscribed now |
 | GET | `/v1/deliveries?status=` | API key | Delivery feed; `status=failed` is the DLQ |
 | GET | `/v1/deliveries/{id}` | API key | One delivery with payload and attempt log |
 | POST | `/v1/deliveries/{id}/retry` | API key | Replay one dead-lettered delivery |
 | POST | `/v1/deliveries/retry-failed` | API key | Replay the whole DLQ |
+| GET | `/v1/attempts?after=` | API key | Recent attempts, newest first (the dashboard tails this) |
+| GET | `/v1/metrics?window=&bucket=` | API key | Delivered/failed per bucket, p50/p95 latency |
+| GET | `/v1/endpoints/health` | API key | Per endpoint, last hour: success rate, p50/p95 |
 | GET | `/v1/stats` | API key | Counters for the dashboard |
 | GET | `/healthz`, `/readyz` | none | Liveness, readiness (database reachable) |
 
@@ -123,7 +135,7 @@ pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql+asyncpg://hookforge:hookforge@localhost:5432/hookforge_test pytest -v
 ```
 
-CI (GitHub Actions) runs lint and the 22 tests on every push.
+CI (GitHub Actions) runs lint and the 25 tests on every push.
 
 ## Project layout
 
