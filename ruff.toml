@@ -7,3 +7,4 @@ ignore = ["B008"]  # FastAPI's Depends() in defaults is intended
 
 [lint.per-file-ignores]
 "migrations/*" = ["E501"]
+"tests/*" = ["E501"]

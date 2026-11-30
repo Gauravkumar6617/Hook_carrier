@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -120,3 +120,58 @@ class AttemptFeedItem(AttemptOut):
     id: uuid.UUID
     delivery_id: uuid.UUID
     delivery_status: str
+
+
+# --- people and organizations -------------------------------------------------------
+
+EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
+class SignupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    email: str = Field(max_length=254, pattern=EMAIL)
+    password: str = Field(min_length=10, max_length=200)
+    org_name: str | None = Field(None, min_length=1, max_length=200)
+    invite: str | None = Field(None, max_length=200, description="Join via invite instead")
+
+
+class LoginIn(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=200)
+
+
+class SwitchIn(BaseModel):
+    org_id: uuid.UUID
+
+
+class TokenIn(BaseModel):
+    token: str = Field(max_length=200)
+
+
+class OrgOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    role: str
+
+
+class Me(BaseModel):
+    id: uuid.UUID
+    name: str
+    email: str
+    org: OrgOut
+    orgs: list[OrgOut]
+
+
+class InviteCreate(BaseModel):
+    email: str | None = Field(None, max_length=254, description="Who it's for (a label only)")
+    role: Literal["owner", "member"] = "member"
+
+
+class InviteCreated(BaseModel):
+    token: str = Field(description="Shown once. Share the link built from it.")
+    role: str
+    expires_at: datetime
+
+
+class ApiKeyOut(BaseModel):
+    api_key: str = Field(description="Shown once. Use it as `Authorization: Bearer <key>`.")

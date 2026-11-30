@@ -44,13 +44,13 @@ def migrate_database():
 async def clean_tables():
     yield
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE attempts, deliveries, events, endpoints, apps CASCADE"))
+        await conn.execute(text("TRUNCATE invites, sessions, memberships, users, attempts, deliveries, events, endpoints, apps CASCADE"))
 
 
 @pytest.fixture
 async def client():
     transport = ASGITransport(app=fastapi_app)
-    async with AsyncClient(transport=transport, base_url="http://test") as c:
+    async with AsyncClient(transport=transport, base_url="https://test") as c:
         yield c
 
 

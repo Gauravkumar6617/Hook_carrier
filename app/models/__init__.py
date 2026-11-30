@@ -132,3 +132,59 @@ class Attempt(Base):
     error: Mapped[str | None] = mapped_column(Text)
     duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = _now()
+
+
+class User(Base):
+    """A person who logs into the dashboard. Belongs to organizations (apps) via Membership."""
+
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    email: Mapped[str] = mapped_column(Text, nullable=False, unique=True)  # stored lowercased
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    password_hash: Mapped[str] = mapped_column(Text, nullable=False)  # scrypt, salted
+    created_at: Mapped[datetime] = _now()
+
+
+class Membership(Base):
+    """User X is an owner or member of organization (app) Y."""
+
+    __tablename__ = "memberships"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    app_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("apps.id", ondelete="CASCADE"), primary_key=True
+    )
+    role: Mapped[str] = mapped_column(Text, nullable=False)  # owner | member
+    created_at: Mapped[datetime] = _now()
+
+
+class LoginSession(Base):
+    """A logged-in browser. The cookie holds a random token; only its SHA-256 is stored."""
+
+    __tablename__ = "sessions"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    token_hash: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    user_id: Mapped[uuid.UUID] = _fk("users.id")
+    app_id: Mapped[uuid.UUID] = _fk("apps.id")  # the organization currently selected
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = _now()
+
+
+class Invite(Base):
+    """A single-use link that adds whoever accepts it to an organization."""
+
+    __tablename__ = "invites"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    app_id: Mapped[uuid.UUID] = _fk("apps.id")
+    token_hash: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    role: Mapped[str] = mapped_column(Text, nullable=False)
+    email: Mapped[str | None] = mapped_column(Text)  # just a label for the owner
+    created_by: Mapped[uuid.UUID] = _fk("users.id")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _now()

@@ -5,14 +5,14 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import apps, deliveries, endpoints, events
+from app.api import apps, auth, deliveries, endpoints, events
 from app.config import get_settings
 from app.db import get_session
 
 app = FastAPI(
     title="Hook_carrier",
     description="Reliable webhook delivery: signed, retried, never lost.",
-    version="0.2.0",
+    version="0.3.0",
 )
 
 
@@ -28,6 +28,7 @@ async def limit_body_size(request: Request, call_next):
     return await call_next(request)
 
 
+app.include_router(auth.router)
 app.include_router(apps.router)
 app.include_router(endpoints.router)
 app.include_router(events.router)

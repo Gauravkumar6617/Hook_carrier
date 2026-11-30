@@ -31,8 +31,9 @@ receiver got), **Events** (search, inspect, send again), **Charts** (attempts an
 response time), **Endpoints** (health per endpoint) and **Check a signature** (verifies a
 real webhook in the browser with WebCrypto, with Python and Node snippets).
 
-1. **Start a demo.** This creates a tenant and registers the mock receiver as an endpoint.
-   The receiver gets the signing secret, so the inbox shows `sig ✓` on every webhook.
+1. **Create account**, which also creates your organization, then **Connect the test server**.
+   That registers the mock receiver as an endpoint and gives it the signing secret, so
+   every webhook it receives shows "signature checks out".
 2. **Send 5 duplicates.** Five parallel requests share one `Idempotency-Key` and produce one event.
 3. **Down**, then **Send 25.** Every delivery fails and retries with growing backoff,
    then lands in the dead-letter queue. Switch back to **Healthy** and click **Replay everything that gave up**.
@@ -53,6 +54,22 @@ docker compose up -d --scale worker=3     # leases expire, everything still gets
 Measured locally: 60 events behind a 2s-latency receiver, all workers killed after 1s, then
 restarted. Result: **60/60 delivered, 0 lost**. 19 events arrived twice; those were in
 flight when the workers died. That's at-least-once delivery working as designed.
+
+## People, organizations and API keys
+
+| Who | Authenticates with | Can |
+| --- | --- | --- |
+| A person in the dashboard | Email + password, then a session cookie | Everything their role allows, in the organization they've selected |
+| Your servers | `Authorization: Bearer <API key>` | Send events, read deliveries, for one organization |
+
+- **Sign up** creates a person and their organization (they're its owner), or joins an
+  existing one with an invite link.
+- **Owners** create API keys (a new key replaces the old one immediately) and invite or
+  remove teammates. **Members** can send events and see everything.
+- **Invites** are single-use links that expire in 7 days. There's no email sending: the
+  owner copies the link and sends it however they like.
+- A person can belong to several organizations and switch between them; data never
+  crosses organizations.
 
 ## How it works
 
@@ -88,9 +105,19 @@ Your app --POST /v1/events--> API --one transaction--> events + deliveries (Post
 
 ## API
 
+Routes marked "API key" also accept a dashboard session.
+
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| POST | `/v1/apps` | Admin token | Create a tenant; returns its API key once |
+| POST | `/v1/auth/signup` | none | Create an account + organization, or join via `invite` |
+| POST | `/v1/auth/login`, `/v1/auth/logout` | none / session | Start or end a session |
+| GET | `/v1/auth/me` | session | You, your current organization, all your organizations |
+| POST | `/v1/auth/switch`, `/v1/auth/accept-invite` | session | Change organization, join one |
+| GET | `/v1/org/members` | session | People and unused invites |
+| POST | `/v1/org/invites` | session, owner | Create an invite link (token shown once) |
+| DELETE | `/v1/org/members/{id}`, `/v1/org/invites/{id}` | session, owner | Remove someone, revoke an invite |
+| POST | `/v1/org/api-key` | session, owner | New API key for your servers (shown once) |
+| POST | `/v1/apps` | Admin token | Create an organization without a person (scripts) |
 | POST | `/v1/endpoints` | API key | Register a webhook URL; returns its signing secret once |
 | GET | `/v1/endpoints` | API key | List endpoints |
 | DELETE | `/v1/endpoints/{id}` | API key | Remove an endpoint |
@@ -135,19 +162,19 @@ pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql+asyncpg://hookforge:hookforge@localhost:5432/hookforge_test pytest -v
 ```
 
-CI (GitHub Actions) runs lint and the 25 tests on every push.
+CI (GitHub Actions) runs lint and the 33 tests on every push.
 
 ## Project layout
 
 ```
 app/
-  api/          HTTP routes: apps, endpoints, events, deliveries + stats
+  api/          HTTP routes: auth + org, apps, endpoints, events, deliveries + stats
   models/       SQLAlchemy models
   services/     event ingestion + outbox fan-out
   worker/       delivery worker (python -m app.worker)
   static/       the dashboard (one HTML file, no build step)
   signing.py    Standard Webhooks sign() / verify()
-  security.py   API keys, admin auth, SSRF-safe URL check
+  security.py   passwords, sessions, API keys, SSRF-safe URL check
 migrations/     Alembic migrations
 receiver/       flaky mock receiver for the demo (tunable failure rate and latency)
 tests/
@@ -178,7 +205,18 @@ tests/
   production.
 - **Signing secrets are stored in plaintext.** HMAC needs the raw key, so hashing is not an
   option. Encrypt them at rest with a KMS key in production.
-- **Change `ADMIN_TOKEN`.** The default `change-me` lets anyone create tenants.
+- **Passwords** are hashed with scrypt (Python's standard library), salted, compared in
+  constant time. A login for an unknown email takes as long as a wrong password, so
+  responses don't reveal which emails have accounts. 5 wrong tries per email or IP lock
+  login for 15 minutes. That counter lives in process memory; move it to Postgres when
+  running several API replicas.
+- **Sessions** are random tokens in an `HttpOnly; Secure; SameSite=Lax` cookie; only their
+  SHA-256 is stored, so a database leak doesn't leak sessions. SameSite=Lax is what stops
+  CSRF here; add CSRF tokens if that ever changes. Membership is re-checked on every
+  request, so removing someone locks them out immediately.
+- **API keys** are stored as SHA-256 hashes and shown once.
+- **Change `ADMIN_TOKEN`.** The default `change-me` lets anyone create organizations
+  through `POST /v1/apps`.
 
 ## Roadmap
 
@@ -187,6 +225,8 @@ tests/
 - [x] Deliveries + attempts, worker pool (`SKIP LOCKED`), Standard Webhooks signing,
       retries with backoff and jitter, DLQ + replay, lease-based crash recovery
 - [x] Live dashboard, flaky mock receiver, chaos test (kill workers mid-load)
+- [x] Accounts, organizations with owner/member roles, invite links, API key rotation
+- [ ] Password reset and email verification (needs an email provider)
 - [ ] Encrypt signing secrets at rest; secret rotation (`old_secret` column is ready)
 - [ ] Prometheus metrics, deploy, k6 load test
 - [ ] Per-endpoint circuit breaker (stop hammering a receiver that's been down for an hour)
