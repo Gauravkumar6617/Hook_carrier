@@ -1,6 +1,10 @@
+import asyncio
 import hashlib
 import hmac
+import ipaddress
 import secrets
+import socket
+from urllib.parse import urlsplit
 
 from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy import select
@@ -48,3 +52,34 @@ def require_admin(authorization: str | None = Header(default=None)) -> None:
     token = _bearer_token(authorization)
     if not hmac.compare_digest(token, get_settings().admin_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin token required")
+
+
+class UnsafeDestination(ValueError):
+    """Endpoint URL is not https, or points into a private network (SSRF)."""
+
+
+async def check_destination(url: str) -> None:
+    """Allow only https:// URLs that resolve to public IPs.
+
+    Runs when an endpoint is created and again before every send, because DNS can
+    change after creation. ALLOW_INSECURE_ENDPOINTS=true (local demo only) permits
+    http:// and private addresses, e.g. the mock receiver on the Docker network.
+    """
+    allow_insecure = get_settings().allow_insecure_endpoints
+    parts = urlsplit(url)
+    if parts.scheme != "https" and not (allow_insecure and parts.scheme == "http"):
+        raise UnsafeDestination("Endpoint URL must use https://")
+    if not parts.hostname:
+        raise UnsafeDestination("Endpoint URL has no host")
+    if allow_insecure:
+        return
+    # ponytail: check-then-connect leaves a DNS-rebinding window; pin the resolved IP
+    # in a custom httpx transport if that threat matters.
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(parts.hostname, parts.port or 443)
+    except socket.gaierror:
+        raise UnsafeDestination(f"Cannot resolve {parts.hostname}") from None
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if not ip.is_global:
+            raise UnsafeDestination(f"{parts.hostname} resolves to non-public address {ip}")

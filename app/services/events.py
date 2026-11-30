@@ -1,11 +1,11 @@
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import literal, select
+from sqlalchemy.dialects.postgresql import UUID, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import App, Event
+from app.models import App, Delivery, Endpoint, Event
 
 
 class IdempotencyConflict(Exception):
@@ -29,7 +29,8 @@ async def ingest_event(
 
     Uses INSERT ... ON CONFLICT DO NOTHING so two concurrent requests with the
     same key can never create two events: the database decides the winner.
-    Week 2: the matching deliveries are inserted in this same transaction (outbox).
+    The matching deliveries are inserted in the same transaction (outbox pattern):
+    an accepted event can never be missing its deliveries, even after a crash.
     """
     stmt = (
         insert(Event)
@@ -46,6 +47,20 @@ async def ingest_event(
 
     event = await session.scalar(stmt)
     if event is not None:
+        await session.execute(
+            insert(Delivery).from_select(
+                ["app_id", "event_id", "endpoint_id"],
+                select(
+                    literal(app.id, UUID(as_uuid=True)),
+                    literal(event.id, UUID(as_uuid=True)),
+                    Endpoint.id,
+                ).where(
+                    Endpoint.app_id == app.id,
+                    Endpoint.status == "active",
+                    Endpoint.event_types.overlap([event_type, "*"]),
+                ),
+            )
+        )
         await session.commit()
         return IngestResult(event=event, replayed=False)
 

@@ -4,10 +4,10 @@
 
 Hook_carrier accepts events from your app and delivers them as signed webhooks to your
 customers' endpoints. Receivers go down, servers crash mid-send, retries create
-duplicates. Hook_carrier is built so none of that loses or double-sends an event.
+duplicates. Hook_carrier is built so none of that loses an event, and every duplicate is
+detectable.
 
-**Status:** Week 1 of 4. Event ingestion with idempotency is done; the delivery
-workers (signing, retries, DLQ) are next. See the [roadmap](#roadmap).
+![CI](https://github.com/Gauravkumar6617/Hook_carrier/actions/workflows/ci.yml/badge.svg)
 
 ## Quick start
 
@@ -16,61 +16,105 @@ cp .env.example .env
 docker compose up --build
 ```
 
-API on http://localhost:8000, interactive docs on http://localhost:8000/docs.
+Open **http://localhost:8000** for the live dashboard. API docs are at http://localhost:8000/docs.
 
 `port 5432 already in use`? A local Postgres is running. Stop it, or change the host side
 of the mapping in `docker-compose.yml` (e.g. `"5433:5432"`) and use `localhost:5433` in tests.
 
-```bash
-# 1. Create a tenant (returns its API key once)
-curl -X POST localhost:8000/v1/apps \
-  -H "Authorization: Bearer change-me" \
-  -H "Content-Type: application/json" \
-  -d '{"name": "Demo shop"}'
+## The 2-minute demo
 
-# 2. Send an event. Repeat it: same Idempotency-Key -> same event, never two.
-curl -X POST localhost:8000/v1/events \
-  -H "Authorization: Bearer <api_key>" \
-  -H "Idempotency-Key: order-123-paid" \
-  -H "Content-Type: application/json" \
-  -d '{"event_type": "order.paid", "payload": {"order_id": 123}}'
+The dashboard drives the whole system, and a bundled mock receiver plays the customer's server.
+
+1. **Create demo tenant.** This creates a tenant and registers the mock receiver as an endpoint.
+   The receiver gets the signing secret, so the inbox shows `sig ✓` on every webhook.
+2. **Duplicate ×5.** Five parallel requests share one `Idempotency-Key` and produce one event.
+3. **Outage**, then **Burst ×25.** Every delivery fails and retries with growing backoff,
+   then lands in the dead-letter queue. Switch back to **Healthy** and click **Replay DLQ**.
+4. **Slow 12s.** The receiver answers after the worker's 10s timeout, so it processes the
+   webhook but the worker retries anyway. The inbox marks the duplicates (`dup ×2`),
+   which is why receivers dedupe on `webhook-id`.
+5. Click any delivery to see its payload and the full attempt timeline.
+
+Kill the workers mid-load from a terminal:
+
+```bash
+docker compose up -d --scale worker=3     # 3 workers share the queue, no double claims
+docker compose kill worker                # crash them all mid-send
+docker compose up -d --scale worker=3     # leases expire, everything still gets delivered
 ```
+
+Measured locally: 60 events behind a 2s-latency receiver, all workers killed after 1s, then
+restarted. Result: **60/60 delivered, 0 lost**. 19 events arrived twice; those were in
+flight when the workers died. That's at-least-once delivery working as designed.
 
 ## How it works
 
 ```
-Your app --POST /v1/events--> API --one transaction--> PostgreSQL
-                                                          |  deliveries table = the queue
-                                     Worker pool <--claim (FOR UPDATE SKIP LOCKED)
-                                          |  sign (HMAC) + send, retry with backoff
-                                          v
-                                   Customer endpoint
+Your app --POST /v1/events--> API --one transaction--> events + deliveries (Postgres)
+                                                              |  deliveries table = the queue
+                     Worker 1..N  <--claim: FOR UPDATE SKIP LOCKED, lease 30s
+                          |  sign (HMAC-SHA256) -> POST -> record attempt
+                          |  2xx: delivered | error: retry with backoff + jitter | 8 fails: DLQ
+                          v
+                   Customer endpoint (verifies signature, dedupes on webhook-id)
 ```
 
-- **PostgreSQL is the queue.** No Kafka or RabbitMQ: fewer moving parts, and an event is
-  saved together with its deliveries in one transaction (outbox pattern).
+- **Postgres is the queue.** No Kafka, RabbitMQ or Redis. An event and its deliveries are
+  written in one transaction (outbox pattern), so an accepted event can't be missing its
+  deliveries.
 - **Idempotent ingestion.** `INSERT ... ON CONFLICT DO NOTHING` on
-  `(app_id, idempotency_key)`: the database decides the winner, so even 20 concurrent
-  retries create exactly one event (see `test_concurrent_duplicates_create_one_event`).
-- **Multi-tenant.** Every query is scoped by `app_id`; API keys are stored as SHA-256 hashes.
+  `(app_id, idempotency_key)`: the database picks the winner, so 20 concurrent retries
+  create exactly one event (`test_concurrent_duplicates_create_one_event`).
+- **Exactly one worker per attempt.** `FOR UPDATE SKIP LOCKED` hands each due delivery to
+  one worker (`test_concurrent_workers_never_double_send`).
+- **Crash recovery by lease.** Claiming a delivery pushes `next_attempt_at` 30s ahead. If
+  the worker dies, the delivery becomes due again on its own, with no coordinator
+  (`test_crashed_worker_lease_expires_and_delivery_is_not_lost`). The final update is
+  guarded by the attempt number, so a slow, stale worker can't overwrite a newer result.
+- **Retries.** Exponential backoff with jitter (2s, 4s, 8s… capped at 1h) so recovering
+  receivers aren't hit by a synchronized herd. After 8 attempts a delivery goes to the
+  dead-letter queue, from where it can be replayed.
+- **Signatures.** [Standard Webhooks](https://www.standardwebhooks.com/) format:
+  `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64 HMAC>`. `verify()` in
+  `app/signing.py` rejects tampered bodies and replays older than 5 minutes.
+- **Multi-tenant.** Every query is scoped by `app_id`. API keys are stored as SHA-256 hashes.
 
-## API (so far)
+## API
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
 | POST | `/v1/apps` | Admin token | Create a tenant; returns its API key once |
+| POST | `/v1/endpoints` | API key | Register a webhook URL; returns its signing secret once |
+| GET | `/v1/endpoints` | API key | List endpoints |
+| DELETE | `/v1/endpoints/{id}` | API key | Remove an endpoint |
 | POST | `/v1/events` | API key | Accept an event (`Idempotency-Key` optional); 202 |
-| GET | `/v1/events/{id}` | API key | Read one of your events |
-| GET | `/healthz` | none | Liveness |
-| GET | `/readyz` | none | Readiness (database reachable) |
+| GET | `/v1/events/{id}` | API key | Read one event |
+| GET | `/v1/deliveries?status=` | API key | Delivery feed; `status=failed` is the DLQ |
+| GET | `/v1/deliveries/{id}` | API key | One delivery with payload and attempt log |
+| POST | `/v1/deliveries/{id}/retry` | API key | Replay one dead-lettered delivery |
+| POST | `/v1/deliveries/retry-failed` | API key | Replay the whole DLQ |
+| GET | `/v1/stats` | API key | Counters for the dashboard |
+| GET | `/healthz`, `/readyz` | none | Liveness, readiness (database reachable) |
 
-Responses: `202` new event, `202` + `Idempotent-Replayed: true` for a repeated key,
-`409` key reused with a different body, `413` payload over the size limit,
-`401` bad API key.
+Event responses: `202` new event, `202` + `Idempotent-Replayed: true` for a repeated key,
+`409` key reused with a different body, `413` payload over the size limit, `401` bad API key.
+
+### Verifying a webhook (receiver side)
+
+```python
+from app.signing import verify
+
+if not verify(endpoint_secret, request.headers, raw_body):
+    return 401
+if already_processed(request.headers["webhook-id"]):
+    return 200          # duplicate: at-least-once delivery
+process(raw_body)
+```
 
 ## Running tests
 
-Tests run against a real PostgreSQL and apply the Alembic migrations first.
+Tests run against a real PostgreSQL and apply the Alembic migrations first. The worker
+tests use `httpx.MockTransport` as the receiver, so they need no network.
 
 ```bash
 docker compose up -d postgres
@@ -79,20 +123,21 @@ pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql+asyncpg://hookforge:hookforge@localhost:5432/hookforge_test pytest -v
 ```
 
-CI (GitHub Actions) runs lint and tests on every push.
+CI (GitHub Actions) runs lint and the 22 tests on every push.
 
 ## Project layout
 
 ```
 app/
-  api/        HTTP routes (apps, events)
-  models/     SQLAlchemy models
-  services/   business logic (event ingestion)
-  worker/     delivery workers (week 2)
-  config.py   settings from environment variables
-  security.py API keys, auth dependencies
-migrations/   Alembic migrations
-receiver/     mock receiver for tests and load tests (week 2)
+  api/          HTTP routes: apps, endpoints, events, deliveries + stats
+  models/       SQLAlchemy models
+  services/     event ingestion + outbox fan-out
+  worker/       delivery worker (python -m app.worker)
+  static/       the dashboard (one HTML file, no build step)
+  signing.py    Standard Webhooks sign() / verify()
+  security.py   API keys, admin auth, SSRF-safe URL check
+migrations/     Alembic migrations
+receiver/       flaky mock receiver for the demo (tunable failure rate and latency)
 tests/
 ```
 
@@ -101,28 +146,38 @@ tests/
 - **Postgres as the queue instead of a broker.** Simpler to run and transactional with the
   event data. The limit is Postgres write throughput; past that, move to Kafka.
 - **At-least-once, not exactly-once.** Exactly-once is impossible over a network. Receivers
-  dedupe with the `webhook-id` header.
+  dedupe with the `webhook-id` header, which stays the same across retries.
+- **Dashboard polls every second instead of using WebSockets.** It's one file and survives
+  API restarts. Switch to server-sent events if many viewers make polling expensive.
+- **Worker sends in batches.** A batch waits for its slowest receiver. Fine at this scale;
+  a per-endpoint stream would stop one slow customer from delaying others.
 
 ## Security notes
 
 - **HTTPS in, HTTPS out.** The API speaks plain HTTP; in production put TLS in front of it
-  (load balancer, Caddy or nginx). Outbound webhooks must go to `https://` endpoints only.
-- **Endpoint URLs are not validated yet.** `Endpoint.url` (`app/models/__init__.py`) is plain
-  text. Until the endpoints API adds validation, nothing stops `http://` or internal
-  addresses. Block private/loopback/link-local IPs at send time (re-check after DNS
-  resolution) to prevent SSRF into your own network.
+  (load balancer, Caddy or nginx). Endpoints must be `https://`.
+- **SSRF guard.** Endpoint hosts must resolve to public IPs. This is checked when the
+  endpoint is created and again before every send, because DNS can change. Loopback,
+  private, link-local and cloud-metadata addresses are refused. Redirects are not
+  followed. Remaining gap: a DNS-rebinding window between the check and the connect.
+  Pinning the resolved IP closes it.
+- **`ALLOW_INSECURE_ENDPOINTS=true` is for the local demo only.** `docker-compose.yml` sets
+  it so the mock receiver can be plain `http://` on the Docker network. Never set it in
+  production.
+- **Signing secrets are stored in plaintext.** HMAC needs the raw key, so hashing is not an
+  option. Encrypt them at rest with a KMS key in production.
 - **Change `ADMIN_TOKEN`.** The default `change-me` lets anyone create tenants.
 
 ## Roadmap
 
-- [x] Week 1: project setup, tenants and API keys, idempotent event ingestion, tests, CI
-- [ ] Week 1: endpoints CRUD with encrypted signing secrets, SSRF-safe URL validation,
-      `https://` required (plain `http://` only for `localhost` in dev)
-- [ ] Week 2: deliveries + attempts tables, worker pool (`SKIP LOCKED`), HMAC signing,
-      retries with backoff and jitter, DLQ, lease-based crash recovery, Python `verify()`
-- [ ] Week 3: replay endpoints, Prometheus metrics, deploy, k6 load test, publish SDK
-- [ ] Week 4: chaos test (kill workers mid-load), demo video, circuit breaker or dashboard
-- [ ] v2: durable multi-step outbound jobs with a shared rate limit and 429-aware scheduling
+- [x] Tenants and API keys, idempotent event ingestion, tests, CI
+- [x] Endpoints API, SSRF-safe https-only URL validation
+- [x] Deliveries + attempts, worker pool (`SKIP LOCKED`), Standard Webhooks signing,
+      retries with backoff and jitter, DLQ + replay, lease-based crash recovery
+- [x] Live dashboard, flaky mock receiver, chaos test (kill workers mid-load)
+- [ ] Encrypt signing secrets at rest; secret rotation (`old_secret` column is ready)
+- [ ] Prometheus metrics, deploy, k6 load test
+- [ ] Per-endpoint circuit breaker (stop hammering a receiver that's been down for an hour)
 
 ## What broke and how I fixed it
 

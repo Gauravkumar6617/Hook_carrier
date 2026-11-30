@@ -1,17 +1,39 @@
+x-app-env: &app-env
+  DATABASE_URL: postgresql+asyncpg://hookforge:hookforge@postgres:5432/hookforge
+  ADMIN_TOKEN: ${ADMIN_TOKEN:-change-me}
+  # Demo only: lets the endpoint be the plain-http mock receiver on this private network.
+  ALLOW_INSECURE_ENDPOINTS: "true"
+
 services:
   api:
     build: .
     ports:
       - "8000:8000"
-    environment:
-      DATABASE_URL: postgresql+asyncpg://hookforge:hookforge@postgres:5432/hookforge
-      REDIS_URL: redis://redis:6379/0
-      ADMIN_TOKEN: ${ADMIN_TOKEN:-change-me}
+    environment: *app-env
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/readyz')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Scale it: docker compose up --scale worker=3. Kill it mid-load: nothing is lost.
+  worker:
+    build: .
+    command: python -m app.worker
+    environment: *app-env
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy  # api runs the migrations
+
+  receiver:
+    build: .
+    command: uvicorn receiver.main:app --host 0.0.0.0 --port 9000 --log-level warning
+    ports:
+      - "9000:9000"
 
   postgres:
     image: postgres:16
@@ -28,11 +50,6 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
-
-  redis:
-    image: redis:7
-    ports:
-      - "6379:6379"
 
 volumes:
   pgdata:

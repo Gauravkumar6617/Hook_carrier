@@ -44,7 +44,7 @@ def migrate_database():
 async def clean_tables():
     yield
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE events, endpoints, apps CASCADE"))
+        await conn.execute(text("TRUNCATE attempts, deliveries, events, endpoints, apps CASCADE"))
 
 
 @pytest.fixture

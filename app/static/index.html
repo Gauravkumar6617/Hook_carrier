@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hook_carrier · live delivery console</title>
+<style>
+  :root {
+    --bg: #0b0d10; --panel: #12161b; --panel-2: #171c22; --line: #232a33;
+    --text: #e6e9ee; --muted: #8a94a3; --dim: #5b6573;
+    --accent: #7cf3c0; --accent-ink: #062a1d;
+    --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --info: #60a5fa;
+    --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px;
+    border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(11,13,16,.92);
+    backdrop-filter: blur(8px); z-index: 5; }
+  .brand { font: 600 16px var(--mono); letter-spacing: -.02em; }
+  .brand b { color: var(--accent); }
+  .tag { color: var(--muted); font-size: 13px; }
+  header nav { margin-left: auto; display: flex; gap: 16px; align-items: center; font-size: 13px; }
+  .live { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font: 12px var(--mono); }
+  .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); }
+  .live.on i { background: var(--ok); box-shadow: 0 0 0 0 rgba(74,222,128,.6); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(74,222,128,0); } 100% { box-shadow: 0 0 0 0 rgba(74,222,128,0); } }
+
+  main { padding: 20px 24px 48px; max-width: 1480px; margin: 0 auto; }
+
+  /* Pipeline strip */
+  .pipeline { display: grid; grid-template-columns: repeat(4, 1fr) 1.4fr; gap: 1px; background: var(--line);
+    border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 20px; }
+  .stage { background: var(--panel); padding: 14px 16px; position: relative; }
+  .stage:not(:last-child)::after { content: "→"; position: absolute; right: -8px; top: 50%; transform: translateY(-50%);
+    color: var(--dim); font: 14px var(--mono); z-index: 1; background: var(--panel); padding: 0 2px; }
+  .stage .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .stage .v { font: 600 28px/1.2 var(--mono); margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .stage .s { color: var(--dim); font-size: 12px; margin-top: 2px; }
+  .stage.ok .v { color: var(--ok); } .stage.bad .v { color: var(--bad); } .stage.q .v { color: var(--warn); }
+  .spark { display: flex; gap: 14px; align-items: flex-end; }
+  .spark svg { flex: 1; height: 44px; }
+
+  .grid { display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 1050px) { .grid { grid-template-columns: 1fr; } .pipeline { grid-template-columns: 1fr 1fr; } }
+  .col { display: grid; gap: 20px; }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .card > h2 { margin: 0; padding: 12px 16px; font-size: 13px; font-weight: 600; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 10px; }
+  .card > h2 small { color: var(--dim); font-weight: 400; }
+  .card > h2 .right { margin-left: auto; display: flex; gap: 8px; }
+  .body { padding: 14px 16px; display: grid; gap: 12px; }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 0; }
+  .hint code, td code { font: 12px var(--mono); color: var(--text); }
+
+  label { display: grid; gap: 5px; font-size: 12px; color: var(--muted); }
+  input[type=text], input[type=password], textarea { width: 100%; background: var(--bg); border: 1px solid var(--line);
+    border-radius: 7px; padding: 8px 10px; font: 13px var(--mono); }
+  textarea { min-height: 84px; resize: vertical; }
+  input:focus, textarea:focus { border-color: #3a4552; outline: none; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  .btn { background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; padding: 7px 12px;
+    cursor: pointer; font-size: 13px; white-space: nowrap; }
+  .btn:hover { border-color: #3a4552; background: #1c222a; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.danger:hover { border-color: var(--bad); color: var(--bad); }
+  .btn.sm { padding: 3px 8px; font-size: 12px; }
+  .btn:disabled { opacity: .5; cursor: progress; }
+
+  .or { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: 12px; }
+  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+  .slider { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; }
+  .slider output { font: 12px var(--mono); color: var(--text); min-width: 64px; text-align: right; }
+  input[type=range] { grid-column: 1 / -1; accent-color: var(--accent); width: 100%; }
+  .presets .btn.active { border-color: var(--accent); color: var(--accent); }
+
+  .tabs { display: flex; gap: 2px; background: var(--bg); padding: 3px; border-radius: 8px; border: 1px solid var(--line); }
+  .tabs button { background: none; border: 0; padding: 4px 10px; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 12.5px; }
+  .tabs button[aria-pressed=true] { background: var(--panel-2); color: var(--text); }
+  .tabs .n { font: 11px var(--mono); color: var(--dim); margin-left: 4px; }
+
+  .tablewrap { max-height: 560px; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 500; color: var(--dim); font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em;
+    padding: 8px 12px; position: sticky; top: 0; background: var(--panel); border-bottom: 1px solid var(--line); }
+  td { padding: 8px 12px; border-bottom: 1px solid #1a2028; vertical-align: middle; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: var(--panel-2); }
+  tr.new { animation: flash 1.2s ease-out; }
+  @keyframes flash { from { background: rgba(124,243,192,.12); } to { background: transparent; } }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .muted { color: var(--muted); } .dim { color: var(--dim); }
+  .err { color: var(--bad); font: 12px var(--mono); }
+  .empty { padding: 28px 16px; text-align: center; color: var(--dim); }
+
+  .pill { display: inline-flex; align-items: center; gap: 6px; font: 600 11px var(--mono); padding: 2px 8px; border-radius: 99px;
+    text-transform: uppercase; letter-spacing: .04em; border: 1px solid; }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .pill.delivered { color: var(--ok); border-color: rgba(74,222,128,.3); background: rgba(74,222,128,.07); }
+  .pill.pending { color: var(--warn); border-color: rgba(251,191,36,.3); background: rgba(251,191,36,.07); }
+  .pill.retrying { color: #fb923c; border-color: rgba(251,146,60,.3); background: rgba(251,146,60,.07); }
+  .pill.failed { color: var(--bad); border-color: rgba(248,113,113,.3); background: rgba(248,113,113,.07); }
+
+  .inbox li { display: grid; grid-template-columns: 44px 1fr auto auto; gap: 10px; align-items: center; padding: 7px 16px;
+    border-bottom: 1px solid #1a2028; font-size: 12.5px; }
+  .inbox ul { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow: auto; }
+  .code { font: 600 12px var(--mono); } .code.c2 { color: var(--ok); } .code.c5 { color: var(--bad); }
+  .badge { font: 11px var(--mono); padding: 1px 6px; border-radius: 4px; background: var(--panel-2); color: var(--muted); }
+  .badge.dup { background: rgba(251,191,36,.12); color: var(--warn); }
+  .badge.sig { background: rgba(74,222,128,.1); color: var(--ok); }
+  .badge.badsig { background: rgba(248,113,113,.12); color: var(--bad); }
+
+  .endpoints li { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid #1a2028; }
+  .endpoints ul { list-style: none; margin: 0; padding: 0; }
+  .endpoints .url { flex: 1; font: 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .secret { font: 12px var(--mono); background: var(--bg); border: 1px dashed #3a4552; border-radius: 6px; padding: 8px; word-break: break-all; }
+
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 0;
+    width: min(720px, 94vw); max-height: 86vh; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog header { position: static; background: none; }
+  dialog .body { max-height: calc(86vh - 60px); overflow: auto; }
+  pre { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 12px/1.5 var(--mono);
+    overflow: auto; max-height: 200px; }
+  .timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); display: grid; gap: 10px; }
+  .timeline li { position: relative; font-size: 13px; }
+  .timeline li::before { content: ""; position: absolute; left: -20px; top: 5px; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--bad); border: 2px solid var(--panel); }
+  .timeline li.ok::before { background: var(--ok); }
+  dl { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; margin: 0; font-size: 13px; }
+  dt { color: var(--muted); } dd { margin: 0; font: 12.5px var(--mono); word-break: break-all; }
+
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(20px); opacity: 0;
+    background: var(--panel-2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 8px; font-size: 13px;
+    transition: .2s; pointer-events: none; z-index: 20; max-width: 90vw; }
+  #toast.show { opacity: 1; transform: translateX(-50%); }
+  #toast.bad { border-color: var(--bad); color: var(--bad); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Hook<b>_</b>carrier</div>
+  <div class="tag">signed, retried, never lost</div>
+  <nav>
+    <span class="live" id="live"><i></i><span>offline</span></span>
+    <a href="/docs" target="_blank">API docs</a>
+    <a href="https://github.com/Gauravkumar6617/Hook_carrier" target="_blank">GitHub</a>
+    <button class="btn sm" id="disconnect" hidden>Disconnect</button>
+  </nav>
+</header>
+
+<main>
+  <section class="pipeline" aria-label="Delivery pipeline">
+    <div class="stage"><div class="k">Events ingested</div><div class="v" id="s-events">–</div><div class="s">idempotent, outbox</div></div>
+    <div class="stage q"><div class="k">Queued / retrying</div><div class="v" id="s-pending">–</div><div class="s">Postgres SKIP LOCKED</div></div>
+    <div class="stage ok"><div class="k">Delivered</div><div class="v" id="s-delivered">–</div><div class="s">2xx from receiver</div></div>
+    <div class="stage bad"><div class="k">Dead-letter</div><div class="v" id="s-failed">–</div><div class="s">gave up after 8 tries</div></div>
+    <div class="stage"><div class="k">Attempts / min · success</div>
+      <div class="spark"><div class="v" id="s-rate">–</div><svg id="spark" viewBox="0 0 120 44" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+      <div class="s" id="s-rate-sub">last 60 seconds</div></div>
+  </section>
+
+  <div class="grid">
+    <div class="col">
+      <section class="card" id="connect-card">
+        <h2>1 · Connect</h2>
+        <div class="body">
+          <p class="hint">Creates a tenant, registers the bundled mock receiver as an endpoint and hands it the signing secret, so you can watch signatures verify.</p>
+          <label>Admin token<input type="password" id="admin-token" value="change-me" autocomplete="off"></label>
+          <button class="btn primary" id="demo-btn">Create demo tenant</button>
+          <div class="or">or</div>
+          <label>Existing API key<input type="text" id="api-key-input" placeholder="hf_live_…" autocomplete="off"></label>
+          <button class="btn" id="key-btn">Use API key</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>2 · Send events <small>POST /v1/events</small></h2>
+        <div class="body">
+          <label>Event type<input type="text" id="ev-type" value="order.paid"></label>
+          <label>Payload (JSON)<textarea id="ev-payload">{"order_id": 1042, "amount": 4999, "currency": "EUR"}</textarea></label>
+          <label>Idempotency-Key <span class="dim">(optional)</span><input type="text" id="ev-key" placeholder="order-1042-paid"></label>
+          <div class="row">
+            <button class="btn primary" id="send-btn">Send</button>
+            <button class="btn" id="burst-btn" title="25 distinct events">Burst ×25</button>
+            <button class="btn" id="dup-btn" title="5 concurrent requests with one Idempotency-Key">Duplicate ×5</button>
+          </div>
+          <p class="hint" id="send-result">Tip: <b>Duplicate ×5</b> fires five parallel requests with one key. Watch the counter go up by one.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>3 · Break the receiver <small>chaos</small></h2>
+        <div class="body">
+          <div class="row presets" id="presets">
+            <button class="btn sm" data-fail="0" data-lat="0">Healthy</button>
+            <button class="btn sm" data-fail="0.3" data-lat="0">Flaky 30%</button>
+            <button class="btn sm" data-fail="1" data-lat="0">Outage</button>
+            <button class="btn sm" data-fail="0" data-lat="12000">Slow 12s</button>
+          </div>
+          <div class="slider"><span class="muted">Failure rate (HTTP 500)</span><output id="fail-out">0%</output>
+            <input type="range" id="fail" min="0" max="100" step="5" value="0" aria-label="Failure rate"></div>
+          <div class="slider"><span class="muted">Latency</span><output id="lat-out">0 ms</output>
+            <input type="range" id="lat" min="0" max="15000" step="500" value="0" aria-label="Latency"></div>
+          <p class="hint">Worker timeout is 10s. Above it the receiver processes the webhook but the worker retries anyway, producing real <b>duplicates</b>. That's why receivers dedupe on <code>webhook-id</code>.</p>
+          <p class="hint err" id="receiver-down" hidden>Mock receiver unreachable at <span id="rcv-url"></span>.</p>
+        </div>
+      </section>
+
+      <section class="card endpoints">
+        <h2>Endpoints <small>/v1/endpoints</small></h2>
+        <div class="body">
+          <ul id="endpoint-list"><li class="dim">Connect first.</li></ul>
+          <div id="secret-box" hidden><p class="hint">Signing secret, shown once:</p><div class="secret" id="secret"></div></div>
+          <label>Add endpoint URL<input type="text" id="ep-url" placeholder="https://example.com/webhooks"></label>
+          <div class="row"><input type="text" id="ep-types" value="*" aria-label="Event types, comma separated" style="flex:1">
+            <button class="btn" id="ep-add">Add</button></div>
+          <p class="hint">https only; private and loopback addresses are refused (SSRF guard). The demo stack relaxes this for the mock receiver.</p>
+        </div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card">
+        <h2>Deliveries
+          <div class="tabs" role="group" aria-label="Filter deliveries">
+            <button data-f="" aria-pressed="true">All</button>
+            <button data-f="pending" aria-pressed="false">Pending<span class="n" id="n-pending"></span></button>
+            <button data-f="delivered" aria-pressed="false">Delivered<span class="n" id="n-delivered"></span></button>
+            <button data-f="failed" aria-pressed="false">Dead-letter<span class="n" id="n-failed"></span></button>
+          </div>
+          <span class="right"><button class="btn sm" id="replay-btn" title="Requeue every dead-lettered delivery">Replay DLQ</button></span>
+        </h2>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Status</th><th>Event</th><th>Tries</th><th>Last result</th><th>Next / done</th><th>Created</th></tr></thead>
+            <tbody id="deliveries"></tbody>
+          </table>
+          <div class="empty" id="deliveries-empty">No deliveries yet. Connect, then send an event.</div>
+        </div>
+      </section>
+
+      <section class="card inbox">
+        <h2>Receiver inbox <small>what the customer's server saw</small>
+          <span class="right"><button class="btn sm" id="inbox-clear">Clear</button></span></h2>
+        <ul id="inbox"></ul>
+        <div class="empty" id="inbox-empty">Nothing received yet.</div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<dialog id="detail" aria-labelledby="detail-title">
+  <header style="display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)">
+    <strong id="detail-title">Delivery</strong>
+    <span style="margin-left:auto;display:flex;gap:8px">
+      <button class="btn sm" id="detail-retry" hidden>Retry now</button>
+      <button class="btn sm" id="detail-close" aria-label="Close">Close</button>
+    </span>
+  </header>
+  <div class="body" id="detail-body"></div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const RECEIVER = `${location.protocol}//${location.hostname}:9000`;
+const DEMO_ENDPOINT = "http://receiver:9000/webhook";  // as the worker sees it, on the Docker network
+const $ = (s) => document.querySelector(s);
+const state = { key: localStorage.getItem("hc_key"), filter: "", seen: new Set(), rates: [], detailId: null };
+
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ago = (t) => { const s = Math.round((Date.now() - new Date(t)) / 1000); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : `${Math.floor(s / 3600)}h ago`; };
+const inSec = (t) => Math.max(0, Math.round((new Date(t) - Date.now()) / 1000));
+const fmt = (n) => Number(n).toLocaleString();
+
+function toast(msg, bad = false) {
+  const t = $("#toast"); t.textContent = msg; t.className = "show" + (bad ? " bad" : "");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.className = ""), 3200);
+}
+
+async function api(path, { method = "GET", body, token, headers = {} } = {}) {
+  const r = await fetch(path, {
+    method, body: body && JSON.stringify(body),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token ?? state.key}`, ...headers },
+  });
+  const data = r.status === 204 ? null : await r.json().catch(() => null);
+  if (!r.ok) {
+    const d = data?.detail;
+    throw new Error(typeof d === "string" ? d : d ? d.map((e) => e.msg).join("; ") : `HTTP ${r.status}`);
+  }
+  return { data, headers: r.headers, status: r.status };
+}
+const receiver = (path, opts = {}) => fetch(RECEIVER + path, { headers: { "Content-Type": "application/json" }, ...opts });
+
+async function busy(btn, fn) {
+  btn.disabled = true;
+  try { await fn(); } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
+}
+
+/* ---------- connect ---------- */
+function setConnected(on) {
+  $("#connect-card").hidden = on;
+  $("#disconnect").hidden = !on;
+  $("#live").classList.toggle("on", on);
+  $("#live span").textContent = on ? "live" : "offline";
+  if (on) { refresh(); loadEndpoints().catch((e) => toast(e.message, true)); }
+}
+
+$("#demo-btn").onclick = (e) => busy(e.target, async () => {
+  const name = `Demo shop ${new Date().toLocaleTimeString()}`;
+  const { data: app } = await api("/v1/apps", { method: "POST", body: { name }, token: $("#admin-token").value });
+  state.key = app.api_key; localStorage.setItem("hc_key", app.api_key);
+  const { data: ep } = await api("/v1/endpoints", { method: "POST", body: { url: DEMO_ENDPOINT, event_types: ["*"] } });
+  await receiver("/config", { method: "PUT", body: JSON.stringify({ secret: ep.secret }) }).catch(() => {});
+  await receiver("/inbox", { method: "DELETE" }).catch(() => {});
+  showSecret(ep.secret);
+  setConnected(true);
+  toast(`Tenant "${name}" created. API key saved in this browser.`);
+});
+
+$("#key-btn").onclick = (e) => busy(e.target, async () => {
+  const key = $("#api-key-input").value.trim();
+  await api("/v1/stats", { token: key });
+  state.key = key; localStorage.setItem("hc_key", key);
+  setConnected(true);
+});
+
+$("#disconnect").onclick = () => {
+  localStorage.removeItem("hc_key"); state.key = null; state.seen.clear();
+  setConnected(false); render([]);
+};
+
+/* ---------- send ---------- */
+function eventBody() {
+  let payload;
+  try { payload = JSON.parse($("#ev-payload").value); } catch { throw new Error("Payload is not valid JSON"); }
+  return { event_type: $("#ev-type").value.trim(), payload };
+}
+const needKey = () => { if (!state.key) throw new Error("Connect first"); };
+
+$("#send-btn").onclick = (e) => busy(e.target, async () => {
+  needKey();
+  const key = $("#ev-key").value.trim();
+  const r = await api("/v1/events", { method: "POST", body: eventBody(), headers: key ? { "Idempotency-Key": key } : {} });
+  const replayed = r.headers.get("Idempotent-Replayed") === "true";
+  $("#send-result").innerHTML = `<span class="mono">${r.status}</span> event <code>${esc(r.data.id.slice(0, 8))}</code>` +
+    (replayed ? ` · <b style="color:var(--warn)">replayed</b>: same key, no new event` : " · accepted");
+  refresh();
+});
+
+$("#burst-btn").onclick = (e) => busy(e.target, async () => {
+  needKey();
+  const base = eventBody();
+  await Promise.all(Array.from({ length: 25 }, (_, i) =>
+    api("/v1/events", { method: "POST", body: { ...base, payload: { ...base.payload, seq: i + 1 } } })));
+  $("#send-result").textContent = "25 events accepted. Watch them fan out.";
+  refresh();
+});
+
+$("#dup-btn").onclick = (e) => busy(e.target, async () => {
+  needKey();
+  const key = `dup-${Date.now()}`;
+  const rs = await Promise.all(Array.from({ length: 5 }, () =>
+    api("/v1/events", { method: "POST", body: eventBody(), headers: { "Idempotency-Key": key } })));
+  const ids = new Set(rs.map((r) => r.data.id));
+  $("#send-result").innerHTML = `5 concurrent requests, key <code>${esc(key)}</code> → <b>${ids.size}</b> event. ` +
+    `${rs.filter((r) => r.headers.get("Idempotent-Replayed")).length} replayed.`;
+  refresh();
+});
+
+/* ---------- chaos ---------- */
+function showChaos(cfg) {
+  $("#fail").value = Math.round(cfg.fail_rate * 100); $("#fail-out").textContent = `${$("#fail").value}%`;
+  $("#lat").value = cfg.latency_ms; $("#lat-out").textContent = `${fmt(cfg.latency_ms)} ms`;
+  document.querySelectorAll("#presets .btn").forEach((b) =>
+    b.classList.toggle("active", +b.dataset.fail === cfg.fail_rate && +b.dataset.lat === cfg.latency_ms));
+}
+async function setChaos(cfg) {
+  try {
+    const r = await receiver("/config", { method: "PUT", body: JSON.stringify(cfg) });
+    showChaos(await r.json()); $("#receiver-down").hidden = true;
+  } catch { $("#receiver-down").hidden = false; }
+}
+$("#fail").oninput = () => ($("#fail-out").textContent = `${$("#fail").value}%`);
+$("#lat").oninput = () => ($("#lat-out").textContent = `${fmt($("#lat").value)} ms`);
+$("#fail").onchange = () => setChaos({ fail_rate: $("#fail").value / 100 });
+$("#lat").onchange = () => setChaos({ latency_ms: +$("#lat").value });
+$("#presets").onclick = (e) => { const b = e.target.closest("button"); if (b) setChaos({ fail_rate: +b.dataset.fail, latency_ms: +b.dataset.lat }); };
+$("#rcv-url").textContent = RECEIVER;
+
+/* ---------- endpoints ---------- */
+function showSecret(s) { $("#secret").textContent = s; $("#secret-box").hidden = false; }
+async function loadEndpoints() {
+  const { data } = await api("/v1/endpoints");
+  $("#endpoint-list").innerHTML = data.length ? data.map((ep) =>
+    `<li><span class="url" title="${esc(ep.url)}">${esc(ep.url)}</span><span class="badge">${esc(ep.event_types.join(", "))}</span>
+     <button class="btn sm danger" data-del="${ep.id}" aria-label="Delete endpoint">Delete</button></li>`).join("")
+    : `<li class="dim">No endpoints: events are stored but go nowhere.</li>`;
+}
+$("#endpoint-list").onclick = (e) => {
+  const id = e.target.dataset.del; if (!id) return;
+  busy(e.target, async () => { await api(`/v1/endpoints/${id}`, { method: "DELETE" }); await loadEndpoints(); toast("Endpoint deleted"); });
+};
+$("#ep-add").onclick = (e) => busy(e.target, async () => {
+  needKey();
+  const types = $("#ep-types").value.split(",").map((s) => s.trim()).filter(Boolean);
+  const { data } = await api("/v1/endpoints", { method: "POST", body: { url: $("#ep-url").value.trim(), event_types: types } });
+  showSecret(data.secret); $("#ep-url").value = ""; await loadEndpoints();
+});
+
+/* ---------- deliveries ---------- */
+function label(d) {
+  if (d.status !== "pending") return d.status;
+  return d.attempts ? "retrying" : "pending";
+}
+function nextCell(d) {
+  if (d.status === "delivered") return `<span class="muted">${ago(d.updated_at)}</span>`;
+  if (d.status === "failed") return `<span class="err">gave up</span>`;
+  const s = inSec(d.next_attempt_at);
+  return s ? `<span class="mono">in ${s}s</span>` : `<span class="mono muted">now</span>`;
+}
+function render(rows) {
+  $("#deliveries-empty").hidden = rows.length > 0;
+  $("#deliveries").innerHTML = rows.map((d) => {
+    const fresh = !state.seen.has(d.id + d.status); state.seen.add(d.id + d.status);
+    const result = d.last_error ? `<span class="err">${esc(d.last_error)}</span>`
+      : d.last_status_code ? `<span class="code c2">${d.last_status_code}</span>` : `<span class="dim">–</span>`;
+    return `<tr data-id="${d.id}" class="${fresh ? "new" : ""}" tabindex="0">
+      <td><span class="pill ${label(d)}">${label(d)}</span></td>
+      <td>${esc(d.event_type)} <span class="mono dim">${esc(d.event_id.slice(0, 8))}</span></td>
+      <td class="mono">${d.attempts}</td><td>${result}</td><td>${nextCell(d)}</td>
+      <td class="muted">${ago(d.created_at)}</td></tr>`;
+  }).join("");
+}
+document.querySelector(".tabs").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  state.filter = b.dataset.f;
+  document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  refresh();
+};
+$("#replay-btn").onclick = (e) => busy(e.target, async () => {
+  needKey();
+  const { data } = await api("/v1/deliveries/retry-failed", { method: "POST" });
+  toast(data.requeued ? `${data.requeued} dead-lettered deliveries requeued` : "Dead-letter queue is empty");
+  refresh();
+});
+
+/* ---------- detail ---------- */
+async function openDetail(id) {
+  state.detailId = id;
+  const { data: d } = await api(`/v1/deliveries/${id}`);
+  $("#detail-title").innerHTML = `Delivery <span class="mono dim">${esc(d.id.slice(0, 8))}</span> <span class="pill ${label(d)}">${label(d)}</span>`;
+  $("#detail-retry").hidden = d.status !== "failed";
+  $("#detail-body").innerHTML = `
+    <dl>
+      <dt>Event</dt><dd>${esc(d.event_type)} · ${esc(d.event_id)}</dd>
+      <dt>webhook-id</dt><dd>${esc(d.event_id)} <span class="dim">(stable across retries)</span></dd>
+      <dt>Endpoint</dt><dd>${esc(d.endpoint_url)}</dd>
+      <dt>Attempts</dt><dd>${d.attempts}</dd>
+    </dl>
+    <div><p class="hint">Payload</p><pre>${esc(JSON.stringify(d.payload, null, 2))}</pre></div>
+    <div><p class="hint">Attempt log</p>
+      ${d.attempt_log.length ? `<ol class="timeline">${d.attempt_log.map((a, i) => `
+        <li class="${a.error ? "" : "ok"}"><b>#${i + 1}</b> · ${a.error ? `<span class="err">${esc(a.error)}</span>` : `<span class="code c2">${a.status_code}</span>`}
+        <span class="mono dim">· ${a.duration_ms} ms · ${new Date(a.created_at).toLocaleTimeString()}</span></li>`).join("")}</ol>`
+      : `<p class="dim">Not attempted yet.</p>`}
+    </div>`;
+  if (!$("#detail").open) $("#detail").showModal();
+}
+$("#deliveries").onclick = (e) => { const tr = e.target.closest("tr"); if (tr) openDetail(tr.dataset.id).catch((x) => toast(x.message, true)); };
+$("#deliveries").onkeydown = (e) => { if (e.key === "Enter" && e.target.dataset.id) openDetail(e.target.dataset.id); };
+$("#detail-close").onclick = () => $("#detail").close();
+$("#detail").addEventListener("close", () => (state.detailId = null));
+$("#detail-retry").onclick = (e) => busy(e.target, async () => {
+  await api(`/v1/deliveries/${state.detailId}/retry`, { method: "POST" });
+  toast("Requeued"); await openDetail(state.detailId); refresh();
+});
+
+/* ---------- receiver inbox ---------- */
+async function loadInbox() {
+  try {
+    const items = await (await receiver("/inbox")).json();
+    $("#receiver-down").hidden = true;
+    $("#inbox-empty").hidden = items.length > 0;
+    $("#inbox").innerHTML = items.slice(0, 60).map((m) => `
+      <li><span class="code c${String(m.status)[0]}">${m.status}</span>
+        <span>${esc(m.type)} <span class="mono dim">${esc(String(m.id).slice(0, 8))}</span></span>
+        ${m.times_processed > 1 ? `<span class="badge dup" title="Processed ${m.times_processed}× - dedupe on webhook-id">dup ×${m.times_processed}</span>` : "<span></span>"}
+        ${m.signature_valid === true ? `<span class="badge sig">sig ✓</span>` : m.signature_valid === false ? `<span class="badge badsig">sig ✗</span>` : `<span class="badge">unsigned check</span>`}
+      </li>`).join("");
+  } catch { $("#receiver-down").hidden = false; }
+}
+$("#inbox-clear").onclick = () => receiver("/inbox", { method: "DELETE" }).then(loadInbox);
+
+/* ---------- stats + loop ---------- */
+function spark() {
+  const v = state.rates, max = Math.max(1, ...v);
+  const pts = v.map((y, i) => `${(i / Math.max(1, v.length - 1)) * 120},${42 - (y / max) * 38}`).join(" ");
+  $("#spark").innerHTML = v.length > 1
+    ? `<polyline points="0,44 ${pts} 120,44" fill="rgba(124,243,192,.08)" stroke="none"/><polyline points="${pts}" fill="none" stroke="#7cf3c0" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`
+    : "";
+}
+
+async function refresh() {
+  if (!state.key) return;
+  try {
+    const q = new URLSearchParams({ limit: "100", ...(state.filter && { status: state.filter }) });
+    const [{ data: s }, { data: rows }] = await Promise.all([api("/v1/stats"), api(`/v1/deliveries?${q}`)]);
+    $("#s-events").textContent = fmt(s.events);
+    $("#s-pending").textContent = fmt(s.pending);
+    $("#s-delivered").textContent = fmt(s.delivered);
+    $("#s-failed").textContent = fmt(s.failed);
+    $("#s-rate").textContent = fmt(s.attempts_last_minute);
+    $("#s-rate-sub").textContent = s.attempts_last_minute
+      ? `${Math.round((100 * s.successes_last_minute) / s.attempts_last_minute)}% succeeded, last 60s` : "last 60 seconds";
+    ["pending", "delivered", "failed"].forEach((k) => ($(`#n-${k}`).textContent = s[k] || ""));
+    state.rates = [...state.rates, s.attempts_last_minute].slice(-60); spark();
+    render(rows);
+    $("#live").classList.add("on"); $("#live span").textContent = "live";
+  } catch (e) {
+    $("#live").classList.remove("on"); $("#live span").textContent = "offline";
+    if (/Invalid API key/.test(e.message)) { toast("Saved API key no longer valid", true); $("#disconnect").click(); }
+  }
+}
+
+fetch(RECEIVER + "/config").then((r) => r.json()).then(showChaos).catch(() => ($("#receiver-down").hidden = false));
+setConnected(!!state.key);
+setInterval(() => { if (!document.hidden) { refresh(); loadInbox(); } }, 1000);
+loadInbox();
+</script>
+</body>
+</html>

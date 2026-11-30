@@ -30,3 +30,62 @@ class EventOut(BaseModel):
     payload: dict[str, Any]
     idempotency_key: str | None
     created_at: datetime
+
+
+class EndpointCreate(BaseModel):
+    url: str = Field(max_length=2000, examples=["https://example.com/webhooks"])
+    event_types: list[str] = Field(
+        default=["*"], min_length=1, description='Event types to receive; "*" means all.'
+    )
+
+
+class EndpointOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    url: str
+    event_types: list[str]
+    status: str
+    created_at: datetime
+
+
+class EndpointCreated(EndpointOut):
+    secret: str = Field(description="Signing secret. Shown once; verify webhooks with it.")
+
+
+class DeliveryOut(BaseModel):
+    id: uuid.UUID
+    event_id: uuid.UUID
+    event_type: str
+    endpoint_id: uuid.UUID
+    endpoint_url: str
+    status: str
+    attempts: int
+    next_attempt_at: datetime
+    last_status_code: int | None
+    last_error: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class AttemptOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    status_code: int | None
+    error: str | None
+    duration_ms: int
+    created_at: datetime
+
+
+class DeliveryDetail(DeliveryOut):
+    payload: dict[str, Any]
+    attempt_log: list[AttemptOut]
+
+
+class Stats(BaseModel):
+    events: int
+    pending: int
+    delivered: int
+    failed: int
+    attempts_last_minute: int
+    successes_last_minute: int

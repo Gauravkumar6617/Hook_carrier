@@ -1,15 +1,19 @@
-"""Database models.
-
-Today: apps, endpoints, events.
-Week 2 adds: deliveries (the queue) and attempts (delivery history).
-"""
+"""Database models: apps, endpoints, events, deliveries (the queue), attempts (history)."""
 
 import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import ARRAY, DateTime, ForeignKey, Text, UniqueConstraint, func, text
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Integer,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -46,7 +50,8 @@ class Endpoint(Base):
     )
     url: Mapped[str] = mapped_column(Text, nullable=False)
     event_types: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
-    secret: Mapped[str] = mapped_column(Text, nullable=False)  # encrypted at rest (week 1, later)
+    # ponytail: plaintext (HMAC needs the raw key); encrypt at rest with a KMS key for prod.
+    secret: Mapped[str] = mapped_column(Text, nullable=False)
     old_secret: Mapped[str | None] = mapped_column(Text)  # v2: rotation window
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="active")
     created_at: Mapped[datetime] = mapped_column(
@@ -72,3 +77,58 @@ class Event(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+def _uuid_pk() -> Mapped[uuid.UUID]:
+    return mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+
+
+def _fk(target: str) -> Mapped[uuid.UUID]:
+    return mapped_column(
+        UUID(as_uuid=True), ForeignKey(target, ondelete="CASCADE"), nullable=False
+    )
+
+
+def _now() -> Mapped[datetime]:
+    return mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class Delivery(Base):
+    """One event going to one endpoint. This table IS the queue.
+
+    pending   -> due when next_attempt_at <= now(); claimed with FOR UPDATE SKIP LOCKED
+    delivered -> receiver answered 2xx
+    failed    -> gave up after max_attempts: the dead-letter queue, replayable
+    """
+
+    __tablename__ = "deliveries"
+    __table_args__ = (
+        UniqueConstraint("event_id", "endpoint_id", name="uq_deliveries_event_endpoint"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    app_id: Mapped[uuid.UUID] = _fk("apps.id")
+    event_id: Mapped[uuid.UUID] = _fk("events.id")
+    endpoint_id: Mapped[uuid.UUID] = _fk("endpoints.id")
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    next_attempt_at: Mapped[datetime] = _now()
+    last_status_code: Mapped[int | None] = mapped_column(Integer)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = _now()
+
+
+class Attempt(Base):
+    """One HTTP try of a delivery: the audit trail shown in the dashboard."""
+
+    __tablename__ = "attempts"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    delivery_id: Mapped[uuid.UUID] = _fk("deliveries.id")
+    status_code: Mapped[int | None] = mapped_column(Integer)
+    error: Mapped[str | None] = mapped_column(Text)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = _now()
