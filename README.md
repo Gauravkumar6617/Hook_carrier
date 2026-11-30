@@ -1,15 +1,13 @@
-# Hookforge
+# Hook_carrier
 
 > Reliable webhook delivery: signed, retried, never lost.
 
-Hookforge accepts events from your app and delivers them as signed webhooks to your
+Hook_carrier accepts events from your app and delivers them as signed webhooks to your
 customers' endpoints. Receivers go down, servers crash mid-send, retries create
-duplicates. Hookforge is built so none of that loses or double-sends an event.
+duplicates. Hook_carrier is built so none of that loses or double-sends an event.
 
 **Status:** Week 1 of 4. Event ingestion with idempotency is done; the delivery
 workers (signing, retries, DLQ) are next. See the [roadmap](#roadmap).
-
-> "Hookforge" is a working name. Check GitHub, PyPI and npm before renaming.
 
 ## Quick start
 

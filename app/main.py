@@ -8,7 +8,7 @@ from app.config import get_settings
 from app.db import get_session
 
 app = FastAPI(
-    title="Hookforge",
+    title="Hook_carrier",
     description="Reliable webhook delivery: signed, retried, never lost.",
     version="0.1.0",
 )
