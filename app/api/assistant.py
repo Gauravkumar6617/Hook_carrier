@@ -5,9 +5,7 @@ to the caller's organization, and answers with what it found. It can't change an
 """
 
 import json
-import time
 import uuid
-from collections import defaultdict
 from typing import Literal
 
 import anthropic
@@ -21,6 +19,7 @@ from app.api import endpoints as endpoints_api
 from app.api import events as events_api
 from app.config import get_settings
 from app.db import SessionLocal
+from app.guards import hit
 from app.models import App
 from app.security import get_current_app
 
@@ -72,20 +71,6 @@ class AskIn(BaseModel):
 class AskOut(BaseModel):
     reply: str
     lookups: list[str] = Field(description="The tool calls Claude made, for transparency")
-
-
-# --- per-organization budget ------------------------------------------------------------
-# ponytail: per-process memory; move to Postgres if the API runs as several replicas.
-_asked: dict[uuid.UUID, list[float]] = defaultdict(list)
-
-
-def _check_budget(app_id: uuid.UUID) -> None:
-    now, limit = time.monotonic(), get_settings().assistant_questions_per_hour
-    _asked[app_id] = [t for t in _asked[app_id] if now - t < 3600]
-    if len(_asked[app_id]) >= limit:
-        raise HTTPException(status_code=429,
-                            detail=f"You've asked {limit} questions this hour. Try again later.")
-    _asked[app_id].append(now)
 
 
 # --- read-only tools, scoped to one organization ----------------------------------------
@@ -196,7 +181,10 @@ async def ask(body: AskIn, app: App = Depends(get_current_app)) -> AskOut:
     if not key:
         raise HTTPException(status_code=503, detail="The AI assistant is off. "
                             "Add ANTHROPIC_API_KEY to .env and restart to turn it on.")
-    _check_budget(app.id)
+    limit = get_settings().assistant_questions_per_hour
+    if not await hit(f"assistant:{app.id}", 3600, limit):
+        raise HTTPException(status_code=429,
+                            detail=f"You've asked {limit} questions this hour. Try again later.")
     client = anthropic.AsyncAnthropic(api_key=key)
     runner = client.beta.messages.tool_runner(
         model=MODEL,

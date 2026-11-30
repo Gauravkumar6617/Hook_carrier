@@ -12,7 +12,26 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+asyncpg://hookforge:hookforge@localhost:5432/hookforge"
     max_payload_bytes: int = 256 * 1024
-    admin_token: str = "change-me"
+    # Protects POST /v1/apps. Empty (the default) or "change-me" turns that route off.
+    admin_token: str = ""
+    # Encrypts signing secrets and two-factor secrets at rest. Required: any long random
+    # string, e.g. `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+    encryption_key: str
+    # The public address, for links in emails. Empty: taken from the request.
+    public_url: str = ""
+    # Each organization may send this many events per second (shared by all API servers).
+    ingest_limit_per_second: int = 50
+    # Housekeeping: events (and their deliveries) older than this are deleted.
+    retention_days: int = 30
+    audit_retention_days: int = 365
+    # Email (verification, password reset). Without SMTP_HOST, emails are written to the log.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    mail_from: str = "Hook_carrier <no-reply@localhost>"
+    # When true, owners must verify their email before creating API keys or invites.
+    require_email_verification: bool = False
 
     # Local development only: lets endpoints use http:// and private IPs.
     allow_insecure_endpoints: bool = False

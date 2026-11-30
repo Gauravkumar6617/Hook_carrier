@@ -2,11 +2,12 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
+from app.guards import record
 from app.models import App, Attempt, Delivery, Endpoint, Event
 from app.schemas import (
     AttemptFeedItem,
@@ -83,23 +84,28 @@ def _requeue(app_id: uuid.UUID):
 @router.post("/deliveries/{delivery_id}/retry", status_code=status.HTTP_202_ACCEPTED)
 async def retry_delivery(
     delivery_id: uuid.UUID,
+    request: Request,
     app: App = Depends(get_current_app),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, int]:
     """Replay one dead-lettered delivery with a fresh set of attempts."""
     result = await session.execute(_requeue(app.id).where(Delivery.id == delivery_id))
-    await session.commit()
     if result.rowcount == 0:
         raise HTTPException(status_code=409, detail="Only failed deliveries can be retried")
+    record(session, request, app.id, "delivery.replayed", str(delivery_id))
+    await session.commit()
     return {"requeued": 1}
 
 
 @router.post("/deliveries/retry-failed", status_code=status.HTTP_202_ACCEPTED)
 async def retry_all_failed(
+    request: Request,
     app: App = Depends(get_current_app), session: AsyncSession = Depends(get_session)
 ) -> dict[str, int]:
     """Drain the dead-letter queue: requeue every failed delivery."""
     result = await session.execute(_requeue(app.id))
+    if result.rowcount:
+        record(session, request, app.id, "deliveries.replayed_all", count=result.rowcount)
     await session.commit()
     return {"requeued": result.rowcount}
 

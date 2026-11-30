@@ -25,6 +25,7 @@ jobs:
 
     env:
       TEST_DATABASE_URL: postgresql+asyncpg://hookforge:hookforge@localhost:5432/hookforge_test
+      ENCRYPTION_KEY: ci-only-not-secret
 
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +40,9 @@ jobs:
 
       - name: Lint
         run: ruff check .
+
+      - name: Check dependencies for known vulnerabilities
+        run: pip install pip-audit && pip-audit -r requirements.txt
 
       - name: Test
         run: pytest -v

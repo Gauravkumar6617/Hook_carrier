@@ -195,6 +195,7 @@ class SignupIn(BaseModel):
 class LoginIn(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=200)
+    code: str | None = Field(None, max_length=10, description="Two-factor code, when it's on")
 
 
 class SwitchIn(BaseModel):
@@ -217,6 +218,8 @@ class Me(BaseModel):
     email: str
     org: OrgOut
     orgs: list[OrgOut]
+    email_verified: bool
+    two_factor_enabled: bool
 
 
 class InviteCreate(BaseModel):
@@ -230,5 +233,54 @@ class InviteCreated(BaseModel):
     expires_at: datetime
 
 
+class ApiKeyCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100, examples=["Production server"])
+    scope: Literal["full", "send"] = Field(
+        "full", description='"send" keys can only send events; "full" can use the whole API')
+    expires_in_days: int | None = Field(None, ge=1, le=3650, description="Empty: never expires")
+
+
 class ApiKeyOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    prefix: str
+    scope: str
+    expires_at: datetime | None
+    last_used_at: datetime | None
+    created_at: datetime
+
+
+class ApiKeyCreated(ApiKeyOut):
     api_key: str = Field(description="Shown once. Use it as `Authorization: Bearer <key>`.")
+
+
+class RoleIn(BaseModel):
+    role: Literal["owner", "member"]
+
+
+class ConfirmIn(BaseModel):
+    confirm: str = Field(max_length=200, description="The organization's exact name")
+
+
+class PasswordIn(BaseModel):
+    password: str = Field(max_length=200)
+
+
+class CodeIn(BaseModel):
+    code: str = Field(min_length=6, max_length=10)
+
+
+class EmailIn(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class ResetIn(BaseModel):
+    token: str = Field(max_length=200)
+    password: str = Field(min_length=10, max_length=200)
+
+
+class TwoFactorSetup(BaseModel):
+    secret: str = Field(description="Type this into your authenticator app")
+    otpauth_uri: str

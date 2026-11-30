@@ -10,10 +10,13 @@
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#2f5bea">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='14' fill='%23fff0a0' stroke='%231e2b4a' stroke-width='4'/%3E%3Cpath d='M18 40 C 18 22, 34 22, 34 32 S 46 44, 46 24' fill='none' stroke='%232f5bea' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='46' cy='22' r='5' fill='%231e2b4a'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Kalam:wght@300;400;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
+  /* Fonts are served from this server (SIL Open Font License); no third-party requests. */
+  @font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url(/static/fonts/JetBrainsMono.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 600; font-display: swap; src: url(/static/fonts/JetBrainsMono.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: 'Kalam'; font-style: normal; font-weight: 300; font-display: swap; src: url(/static/fonts/Kalam-300.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: 'Kalam'; font-style: normal; font-weight: 400; font-display: swap; src: url(/static/fonts/Kalam-400.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: 'Kalam'; font-style: normal; font-weight: 700; font-display: swap; src: url(/static/fonts/Kalam-700.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
   /* Engineer's graph-paper notebook: ballpoint ink, highlighters, one red marker. */
   :root {
     --paper: #fafbfd; --grid: #dfe8f3; --card: rgba(255, 255, 255, .88);
@@ -160,6 +163,29 @@
   @media (max-width: 960px) { .hero, .problem, .how, .uses, .facts { grid-template-columns: 1fr; } .features { grid-template-columns: 1fr 1fr; }
     .hero h1 { font-size: 45px; } .landing h2 { font-size: 31px; } }
   @media (max-width: 620px) { .features { grid-template-columns: 1fr; } .site-head .cta { margin-left: 0; } .landing, .site-head { padding-inline: 18px; } }
+
+  /* ---- security bits ---- */
+  .banner { background: #fff6a8; border-bottom: 2px solid var(--ink); padding: 8px 32px; font-size: 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .btn.danger { border-color: var(--red); color: var(--red); }
+  .btn.danger:hover { background: var(--hl-pink); }
+  .btn.confirm { background: var(--red); color: #fff; border-color: var(--red); }
+
+  /* ---- integration guide ---- */
+  .guide { max-width: 960px; }
+  .guide > h2 { font-size: 39px; margin-bottom: 8px; }
+  .landing .guide { padding-top: 40px; }
+  .gsteps { list-style: none; padding: 0; margin: 0 0 22px; display: grid; gap: 22px; counter-reset: g; }
+  .gsteps > li { position: relative; padding: 18px 22px 20px; }
+  .gsteps h3 { font-size: 24px; } .gsteps p { margin: 0; font-size: 17px; max-width: 70ch; }
+  .gsteps h3::before { counter-increment: g; content: counter(g); display: inline-grid; place-items: center; width: 34px; height: 34px;
+    margin-right: 10px; border: 2px solid var(--ink); border-radius: 50% 45% 52% 48%; background: #fff; }
+  .gstatus { position: absolute; top: 16px; right: 18px; font-weight: 700; font-size: 16px; }
+  .gstatus:empty { display: none; }
+  .gstatus.done { --hl: var(--hl-green); } .gstatus.wait { --hl: #fff; color: var(--pencil); font-weight: 400; }
+  .code { position: relative; } .code pre { max-height: none; padding-right: 70px; }
+  .code [data-copy] { position: absolute; top: 8px; right: 8px; }
+  #nav-guide { --tab: #ffe0b8; }
+  @media (max-width: 700px) { .gstatus { position: static; } }
 
   /* ---- footer on every page ---- */
   .site-foot { border-top: 2px solid var(--ink); margin-top: 56px; background: rgba(255,255,255,.7); }
@@ -334,13 +360,15 @@
   <header class="site-head">
     <a href="/home" data-link class="logo">Hook_carrier</a>
     <nav aria-label="Home page sections">
-      <a href="#features">Features</a><a href="#how">How it works</a><a href="#use-cases">Use cases</a><a href="#faq">FAQ</a>
+      <a href="/#features">Features</a><a href="/#how">How it works</a><a href="/#use-cases">Use cases</a><a href="/#faq">FAQ</a>
+      <a href="/guide" data-link>Integration guide</a>
       <a href="/docs" target="_blank" rel="noopener">API docs</a>
     </nav>
     <div class="cta" id="landing-cta"></div>
   </header>
 
-  <main class="landing">
+  <main class="landing" id="guide-public" hidden><div id="guide-slot-public"></div></main>
+  <main class="landing" id="landing-main">
     <section class="hero">
       <div>
         <h1>Webhooks your customers can count on.</h1>
@@ -421,6 +449,7 @@ if seen(headers["webhook-id"]):
     return 200   # duplicate
 handle(body)</pre></div>
       </div>
+      <p style="margin-top:22px;font-size:19px">Ready to wire up your own app? The <a href="/guide" data-link>integration guide</a> has copy-paste code for curl, Node.js, Python and PHP.</p>
     </section>
 
     <section id="use-cases" aria-labelledby="uses-title">
@@ -495,13 +524,15 @@ handle(body)</pre></div>
       <p class="hint" id="invite-note" hidden>You've been invited to join an organization. Log in or create an account to accept.</p>
       <form id="auth-form" style="display:grid;gap:12px" novalidate>
         <label data-only="signup" hidden>Your name<input type="text" id="a-name" autocomplete="name"></label>
-        <label>Email<input type="text" id="a-email" autocomplete="username" inputmode="email"></label>
-        <label>Password<input type="password" id="a-pw" autocomplete="current-password"></label>
+        <label data-only="email">Email<input type="text" id="a-email" autocomplete="username" inputmode="email"></label>
+        <label data-only="password"><span id="a-pw-label">Password</span><input type="password" id="a-pw" autocomplete="current-password"></label>
+        <label data-only="code" hidden>Code from your authenticator app<input type="text" id="a-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
         <p class="hint" data-only="signup" hidden style="margin-top:-6px">At least 10 characters. A short sentence works well.</p>
         <label data-only="org" hidden>Organization name<input type="text" id="a-org" autocomplete="organization" placeholder="Acme Inc."></label>
         <button class="btn primary" type="submit" id="auth-submit">Log in</button>
         <p class="hint err" id="auth-err" role="alert" hidden></p>
       </form>
+      <p class="hint" id="auth-note" hidden></p>
       <p class="hint" id="auth-other"></p>
     </section>
   </div>
@@ -509,8 +540,13 @@ handle(body)</pre></div>
 
 <!-- ============ THE APP: one page per view ============ -->
 <div id="app-shell" hidden>
+  <div class="banner" id="verify-banner" hidden role="status">
+    Confirm your email: we sent a link to <strong id="vb-email"></strong>.
+    <span id="vb-nomail" hidden>Email isn't set up on this server, so the link is in the server log (<code>docker compose logs api</code>).</span>
+    <button class="btn quiet" id="vb-resend">Send it again</button>
+  </div>
   <div class="top">
-    <a href="/" data-link class="brand"><h1>Hook_carrier
+    <a href="/dashboard" data-link class="brand"><h1>Hook_carrier
       <svg viewBox="0 0 300 14" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 60 2, 120 13, 180 6 S 270 4, 298 8" fill="none" stroke="#2f5bea" stroke-width="3" stroke-linecap="round"/></svg>
     </h1></a>
     <nav aria-label="Account">
@@ -523,7 +559,8 @@ handle(body)</pre></div>
 
   <main>
     <nav class="tabs" aria-label="Pages">
-      <a href="/" data-link id="nav-overview">Overview</a>
+      <a href="/dashboard" data-link id="nav-overview">Overview</a>
+      <a href="/guide" data-link id="nav-guide">Connect your app</a>
       <a href="/deliveries" data-link id="nav-deliveries">Deliveries</a>
       <a href="/events" data-link id="nav-events">Events</a>
       <a href="/charts" data-link id="nav-charts">Charts</a>
@@ -542,6 +579,7 @@ handle(body)</pre></div>
             <li><button class="btn sm" data-connect-test>Connect the test server</button> so webhooks have somewhere to go.</li>
             <li>Send an event below and watch it travel across the diagram.</li>
             <li>Break their server and watch the retries, duplicates and the dead-letter bin.</li>
+            <li>Ready for your real app? Follow <a href="/guide" data-link>Connect your app</a>.</li>
           </ol>
         </div>
   <!-- The whiteboard: the system, drawn, with live traffic on it -->
@@ -651,7 +689,7 @@ handle(body)</pre></div>
             <thead><tr><th>Status</th><th>Event</th><th class="num">Tries</th><th>Last answer</th><th>Next</th><th>Created</th></tr></thead>
             <tbody id="deliveries"></tbody>
           </table>
-          <div class="empty" id="deliveries-empty">Nothing sent yet. Send an event from the <a href="/" data-link>overview</a>.</div>
+          <div class="empty" id="deliveries-empty">Nothing sent yet. Send an event from the <a href="/dashboard" data-link>overview</a>, or <a href="/guide" data-link>connect your app</a>.</div>
         </div>
 
       </section>
@@ -805,6 +843,9 @@ handle(body)</pre></div>
         </div>
       </section>
 
+      <!-- CONNECT YOUR APP (the guide moves in here when you're logged in) -->
+      <section class="page" data-page="guide" hidden><div id="guide-slot-app"></div></section>
+
       <!-- SETTINGS -->
       <section class="page" data-page="settings" hidden>
         <div class="two">
@@ -816,32 +857,254 @@ handle(body)</pre></div>
           <div class="sk panel tint-lilac">
             <h2>Your account</h2>
             <dl><dt>Name</dt><dd id="set-name"></dd><dt>Email</dt><dd id="set-email"></dd></dl>
-            <div class="row"><button class="btn" data-logout>Log out</button></div>
+            <div class="row"><button class="btn" data-logout>Log out</button>
+              <button class="btn" id="revoke-others">Log out other devices</button></div>
           </div>
         </div>
-        <div class="sk panel tint-yellow" style="margin-top:24px;max-width:760px">
-          <h2>API key</h2>
-          <p class="hint">Your servers send events with an API key: <code>Authorization: Bearer &lt;key&gt;</code>. Keys are shown once and stored only as a hash.</p>
-          <div class="row" data-owner><button class="btn primary" id="new-key">Create API key</button>
-            <span class="hint">Creating a new key turns the old one off right away.</span></div>
-          <p class="hint" data-member>Only owners can create API keys. Ask an owner of this organization.</p>
+
+        <div class="sk panel tint-yellow" style="margin-top:24px">
+          <h2>API keys</h2>
+          <p class="hint">Your servers send events with a key: <code>Authorization: Bearer &lt;key&gt;</code>. Keys are shown once and stored only as a hash. To switch keys without downtime, create the new one, update your servers, then revoke the old one.</p>
+          <div class="row" data-owner style="align-items:flex-end">
+            <label style="flex:1;min-width:180px">Name<input type="text" id="k-name" placeholder="Production server"></label>
+            <label>Access<select id="k-scope"><option value="full">Full API</option><option value="send">Send events only</option></select></label>
+            <label>Expires<select id="k-expires"><option value="">Never</option><option value="30">In 30 days</option><option value="90">In 90 days</option><option value="365">In a year</option></select></label>
+            <button class="btn primary" id="k-create">Create key</button>
+          </div>
+          <p class="hint" data-member>Only owners can create or revoke keys.</p>
           <div id="key-box" hidden style="display:grid;gap:8px">
+            <p class="hint">Here's the new key. It's shown once:</p>
             <div class="secret" id="key-value"></div>
             <button class="btn sm" id="copy-key" style="justify-self:start">Copy key</button>
             <pre id="key-curl"></pre>
           </div>
+          <div class="scroll"><table>
+            <thead><tr><th>Name</th><th>Key</th><th>Access</th><th>Created</th><th>Last used</th><th>Expires</th><th></th></tr></thead>
+            <tbody id="keys"></tbody></table></div>
+          <p class="hint" id="keys-empty" hidden>No active keys.</p>
+        </div>
+
+        <div class="two" style="margin-top:24px">
+          <div class="sk panel tint-pink">
+            <h2>Two-factor login</h2>
+            <p class="hint">Ask for a 6-digit code from an authenticator app (Google Authenticator, 1Password, Authy...) when you log in, so a stolen password isn't enough.</p>
+            <p id="tf-status"></p>
+            <div id="tf-off" class="row"><button class="btn primary" id="tf-setup">Turn on two-factor login</button></div>
+            <div id="tf-setup-box" hidden style="display:grid;gap:8px">
+              <p class="hint">In your authenticator app, add an account and enter this key (or <a id="tf-uri" href="#">open it in the app</a> on your phone):</p>
+              <div class="secret" id="tf-secret"></div>
+              <div class="row"><input type="text" id="tf-code" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code" style="max-width:160px">
+                <button class="btn primary" id="tf-enable">Confirm and turn on</button></div>
+            </div>
+            <div id="tf-on" class="row" hidden><input type="text" id="tf-off-code" inputmode="numeric" placeholder="Current code" style="max-width:160px">
+              <button class="btn" id="tf-disable">Turn off</button></div>
+          </div>
+          <div class="sk panel tint-blue">
+            <h2>Your data</h2>
+            <p class="hint">Events are kept for <span id="retention-days">30</span> days, then deleted with their deliveries.</p>
+            <div data-owner style="display:grid;gap:8px">
+              <div class="row"><a class="btn" href="/v1/org/export" download>Download all organization data</a>
+                <span class="hint">One JSON object per line. Secrets are left out.</span></div>
+              <label>Delete this organization for everyone: type its name<input type="text" id="del-org-name" autocomplete="off"></label>
+              <div class="row"><button class="btn danger" id="del-org">Delete organization</button></div>
+            </div>
+            <label>Delete your account: enter your password<input type="password" id="del-me-pw" autocomplete="current-password"></label>
+            <div class="row"><button class="btn danger" id="del-me">Delete my account</button></div>
+            <p class="hint err" id="data-err" role="alert"></p>
+          </div>
+        </div>
+
+        <div class="sk panel tint-lilac" data-owner style="margin-top:24px">
+          <h2>Audit log</h2>
+          <p class="hint">Who did what in this organization, newest first. Kept for a year.</p>
+          <div class="scroll"><table>
+            <thead><tr><th>When</th><th>Who</th><th>What</th><th>About</th><th>From</th></tr></thead>
+            <tbody id="audit"></tbody></table></div>
+          <div class="row" style="justify-content:center"><button class="btn sm" id="audit-more" hidden>Show older</button></div>
         </div>
       </section>
     </div>
   </main>
 </div>
 
+
+<!-- ============ INTEGRATION GUIDE: public at /guide, a live checklist when logged in ============ -->
+<div id="guide-holder" hidden><div id="guide" class="guide">
+  <h2>Connect your app</h2>
+  <p class="kicker">Four steps. Your backend sends events to Hook_carrier, and Hook_carrier delivers them to your customers' servers, signed and retried.</p>
+  <div class="row" style="margin-bottom:22px"><span class="hint">Show code for</span>
+    <div class="seg" id="guide-lang" role="group" aria-label="Code language">
+      <button data-g="curl" aria-pressed="true">curl</button><button data-g="node" aria-pressed="false">Node.js</button>
+      <button data-g="python" aria-pressed="false">Python</button><button data-g="php" aria-pressed="false">PHP</button>
+    </div></div>
+  <ol class="gsteps">
+    <li class="sk panel tint-yellow">
+      <div class="gstatus" id="g1-status"></div>
+      <h3>Get an API key</h3>
+      <p>Your servers use it to send events. Treat it like a password: keep it in your server's environment, never in a browser or an app.</p>
+      <div data-when="out"><a class="btn primary" href="/signup" data-link>Create a free account</a> <span class="hint">to get one.</span></div>
+      <div data-when="owner" style="display:grid;gap:8px">
+        <div class="row"><button class="btn primary" id="g-key-btn">Create API key</button><span class="hint">Manage and revoke keys in <a href="/settings" data-link>Settings</a>.</span></div>
+        <div id="g-key-box" hidden style="display:grid;gap:8px"><p class="hint">Shown once. Add it to your server's environment:</p><pre id="g-env"></pre></div>
+      </div>
+      <p class="hint" data-when="member">Only owners can create keys. Ask an owner of your organization for one.</p>
+    </li>
+    <li class="sk panel tint-blue">
+      <div class="gstatus" id="g2-status"></div>
+      <h3>Send events from your backend</h3>
+      <p>Call this wherever something happens that your customers care about: an order is paid, a user signs up. The idempotency key means a retry on your side never creates a second event.</p>
+      <div class="code"><pre data-snip="send"></pre><button class="btn sm" data-copy>Copy</button></div>
+    </li>
+    <li class="sk panel tint-lilac">
+      <div class="gstatus" id="g3-status"></div>
+      <h3>Register your customers' endpoints</h3>
+      <p>Give your customers a field in your app's settings for their webhook URL. When they save it, register it from your backend and show them the signing secret from the response. It's only returned once.</p>
+      <div class="code"><pre data-snip="register"></pre><button class="btn sm" data-copy>Copy</button></div>
+      <p class="hint" data-when="in">Just trying it out? <button class="btn sm" data-connect-test>Connect the test server</button> instead, or add a URL by hand on the <a href="/endpoints" data-link>Endpoints</a> page.</p>
+    </li>
+    <li class="sk panel tint-pink">
+      <div class="gstatus" id="g4-status"></div>
+      <h3>Tell your customers how to verify</h3>
+      <p>Put this in your developer docs. Their server checks the signature, then skips any <code>webhook-id</code> it has already handled, because a retry can deliver the same event twice.</p>
+      <div class="code"><pre data-snip="verify"></pre><button class="btn sm" data-copy>Copy</button></div>
+      <p class="hint">It's the Standard Webhooks format, so libraries in other languages work too.<span data-when="in"> Try it on a real webhook on the <a href="/signatures" data-link>Signatures</a> page.</span></p>
+    </li>
+  </ol>
+  <p data-when="in" style="font-size:18px">That's it. Watch them arrive on the <a href="/deliveries" data-link>Deliveries</a> page, and if something looks off, <a href="/assistant" data-link>ask the AI</a> what's going on.</p>
+</div></div>
+
+<!-- code samples: {HOST} becomes this server's address -->
+<script type="text/plain" data-snippet="send-curl">
+curl -X POST {HOST}/v1/events \
+  -H "Authorization: Bearer $HOOK_CARRIER_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1042-paid" \
+  -d '{"event_type": "order.paid", "payload": {"order_id": 1042, "amount": 4999}}'
+</script>
+<script type="text/plain" data-snippet="send-node">
+// Node 18+, no packages needed
+const res = await fetch("{HOST}/v1/events", {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${process.env.HOOK_CARRIER_KEY}`,
+    "Content-Type": "application/json",
+    "Idempotency-Key": `order-${order.id}-paid`, // retries never create a second event
+  },
+  body: JSON.stringify({
+    event_type: "order.paid",
+    payload: { order_id: order.id, amount: order.amount },
+  }),
+});
+if (!res.ok) throw new Error(`Hook_carrier: ${res.status}`);
+</script>
+<script type="text/plain" data-snippet="send-python">
+import os
+import httpx  # or requests: same call
+
+resp = httpx.post(
+    "{HOST}/v1/events",
+    headers={
+        "Authorization": f"Bearer {os.environ['HOOK_CARRIER_KEY']}",
+        "Idempotency-Key": f"order-{order.id}-paid",  # retries never create a second event
+    },
+    json={"event_type": "order.paid",
+          "payload": {"order_id": order.id, "amount": order.amount}},
+)
+resp.raise_for_status()
+</script>
+<script type="text/plain" data-snippet="send-php">
+$ch = curl_init("{HOST}/v1/events");
+curl_setopt_array($ch, [
+    CURLOPT_POST => true,
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HTTPHEADER => [
+        "Authorization: Bearer " . getenv("HOOK_CARRIER_KEY"),
+        "Content-Type: application/json",
+        "Idempotency-Key: order-{$order->id}-paid", // retries never create a second event
+    ],
+    CURLOPT_POSTFIELDS => json_encode([
+        "event_type" => "order.paid",
+        "payload" => ["order_id" => $order->id, "amount" => $order->amount],
+    ]),
+]);
+$body = curl_exec($ch);
+if (curl_getinfo($ch, CURLINFO_HTTP_CODE) >= 300) throw new Exception("Hook_carrier: $body");
+</script>
+<script type="text/plain" data-snippet="register-curl">
+curl -X POST {HOST}/v1/endpoints \
+  -H "Authorization: Bearer $HOOK_CARRIER_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://customer.example/webhooks",
+       "event_types": ["order.paid", "order.shipped"]}'
+# The response's "secret" is shown once: give it to that customer.
+</script>
+<script type="text/plain" data-snippet="register-node">
+// When a customer saves their webhook URL in your app
+const res = await fetch("{HOST}/v1/endpoints", {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${process.env.HOOK_CARRIER_KEY}`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({ url: customer.webhookUrl, event_types: ["order.paid", "order.shipped"] }),
+});
+const endpoint = await res.json(); // 422 means the URL was refused: show endpoint.detail
+// Show endpoint.secret to the customer now: it's only returned once.
+await db.customers.update(customer.id, { hookCarrierEndpointId: endpoint.id });
+</script>
+<script type="text/plain" data-snippet="register-python">
+# When a customer saves their webhook URL in your app
+resp = httpx.post(
+    "{HOST}/v1/endpoints",
+    headers={"Authorization": f"Bearer {os.environ['HOOK_CARRIER_KEY']}"},
+    json={"url": customer.webhook_url, "event_types": ["order.paid", "order.shipped"]},
+)
+if resp.status_code == 422:
+    raise ValueError(resp.json()["detail"])  # e.g. "Endpoint URL must use https://"
+endpoint = resp.json()
+customer.hook_carrier_endpoint_id = endpoint["id"]
+# Show endpoint["secret"] to the customer now: it's only returned once.
+</script>
+<script type="text/plain" data-snippet="register-php">
+// When a customer saves their webhook URL in your app
+$ch = curl_init("{HOST}/v1/endpoints");
+curl_setopt_array($ch, [
+    CURLOPT_POST => true,
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HTTPHEADER => [
+        "Authorization: Bearer " . getenv("HOOK_CARRIER_KEY"),
+        "Content-Type: application/json",
+    ],
+    CURLOPT_POSTFIELDS => json_encode([
+        "url" => $customer->webhook_url,
+        "event_types" => ["order.paid", "order.shipped"],
+    ]),
+]);
+$endpoint = json_decode(curl_exec($ch), true);
+// Show $endpoint["secret"] to the customer now: it's only returned once.
+</script>
+<script type="text/plain" data-snippet="verify-php">
+function verify_webhook(string $secret, array $headers, string $body): bool {
+    $id = $headers["webhook-id"];
+    $ts = (int) $headers["webhook-timestamp"];
+    if (abs(time() - $ts) > 300) return false; // too old: possible replay
+    $key = base64_decode(substr($secret, strlen("whsec_")));
+    $expected = "v1," . base64_encode(hash_hmac("sha256", "$id.$ts.$body", $key, true));
+    foreach (explode(" ", $headers["webhook-signature"]) as $sig) {
+        if (hash_equals($expected, $sig)) return true;
+    }
+    return false;
+}
+// Use the raw body: file_get_contents("php://input"), not re-encoded JSON.
+</script>
+
 <footer class="site-foot" id="site-foot" hidden>
   <div class="cols">
     <div><h3>Hook_carrier</h3><p class="hint">Reliable webhook delivery: signed, retried, never lost. Self-hosted, runs on Postgres.</p></div>
-    <div><h3>Product</h3><ul><li><a href="/home#features">Features</a></li><li><a href="/home#use-cases">Use cases</a></li><li><a href="/home#faq">FAQ</a></li></ul></div>
+    <div><h3>Product</h3><ul><li><a href="/#features">Features</a></li><li><a href="/#use-cases">Use cases</a></li><li><a href="/#faq">FAQ</a></li></ul></div>
     <div><h3>Developers</h3><ul><li><a href="/docs" target="_blank" rel="noopener">API reference</a></li>
       <li><a href="https://github.com/Gauravkumar6617/Hook_carrier" target="_blank" rel="noopener">Source code</a></li>
+      <li><a href="/guide" data-link>Integration guide</a></li>
       <li><a href="https://www.standardwebhooks.com/" target="_blank" rel="noopener">Standard Webhooks</a></li></ul></div>
     <div><h3>Account</h3><ul id="foot-account"></ul></div>
   </div>
@@ -1029,6 +1292,8 @@ function setMe(me) {
     $$("[data-owner]").forEach((el) => (el.hidden = !owner));
     $$("[data-member]").forEach((el) => (el.hidden = owner));
     $("#key-box").hidden = true;
+    $("#verify-banner").hidden = me.email_verified; $("#vb-email").textContent = me.email;
+    $("#vb-nomail").hidden = !!CONFIG.email_enabled; $("#retention-days").textContent = CONFIG.retention_days ?? 30;
     $("#v-secret").value = localStorage.getItem(secretKey()) || "";
     state.rcvKey = null; refreshTestServer().catch(() => {});
     state.ai = []; renderAi();
@@ -1037,28 +1302,32 @@ function setMe(me) {
 }
 
 /* ---------- router: real URLs, one file ---------- */
-const TITLES = { overview: "Overview", deliveries: "Deliveries", events: "Events", charts: "Charts", endpoints: "Endpoints", assistant: "Ask AI",
+const TITLES = { "forgot-password": "Reset your password", "reset-password": "Choose a new password", overview: "Overview", guide: "Connect your app", deliveries: "Deliveries", events: "Events", charts: "Charts", endpoints: "Endpoints", assistant: "Ask AI",
   signatures: "Signatures", team: "Team", settings: "Settings", login: "Log in", signup: "Create account" };
 function go(path) { history.pushState(null, "", path); route(); }
-function showLanding() {
+function showLanding(mode) {
   $("#app-shell").hidden = true; $("#auth-page").hidden = true; $("#landing-page").hidden = false;
+  $("#landing-main").hidden = mode !== "home"; $("#guide-public").hidden = mode !== "guide";
+  if (mode === "guide") { $("#guide-slot-public").append($("#guide")); renderGuide(); }
   const signedIn = !!state.me;
-  const primary = signedIn ? `<a class="btn primary" href="/" data-link>Open your dashboard</a>`
+  const primary = signedIn ? `<a class="btn primary" href="/dashboard" data-link>Open your dashboard</a>`
     : `<a class="btn primary" href="/signup" data-link>Create a free account</a>`;
   $("#landing-cta").innerHTML = signedIn ? primary : `<a href="/login" data-link>Log in</a> ${primary}`;
   $("#hero-cta").innerHTML = `${primary} <a class="btn" href="#how">See how it works</a>`;
   $("#closing-cta").innerHTML = `${primary} <a class="btn" href="https://github.com/Gauravkumar6617/Hook_carrier" target="_blank" rel="noopener">Read the code</a>`;
-  document.title = "Hook_carrier: reliable webhook delivery";
+  document.title = mode === "guide" ? "Integration guide | Hook_carrier" : "Hook_carrier: reliable webhook delivery";
   if (location.hash.length > 1) $(location.hash)?.scrollIntoView(); else scrollTo(0, 0);
 }
 function route() {
   const path = location.pathname.replace(/\/+$/, "") || "/";
-  const authPath = path === "/login" || path === "/signup";
+  const authPath = ["/login", "/signup", "/forgot-password", "/reset-password"].includes(path);
+  if (path === "/verify-email") return verifyEmail();
   $("#site-foot").hidden = false;
   $("#foot-account").innerHTML = state.me
-    ? `<li><a href="/" data-link>Dashboard</a></li><li><a href="/settings" data-link>Settings</a></li>`
+    ? `<li><a href="/dashboard" data-link>Dashboard</a></li><li><a href="/settings" data-link>Settings</a></li>`
     : `<li><a href="/login" data-link>Log in</a></li><li><a href="/signup" data-link>Create account</a></li>`;
-  if (path === "/home" || (!state.me && path === "/" && !state.invite)) return showLanding();
+  if (path === "/" || path === "/home") return showLanding("home");
+  if (path === "/guide" && !state.me) return showLanding("guide");
   $("#landing-page").hidden = true;
   if (!state.me) {
     if (!authPath) { history.replaceState(null, "", (state.invite ? "/signup" : "/login") + location.hash); return route(); }
@@ -1067,9 +1336,10 @@ function route() {
     document.title = `${TITLES[path.slice(1)]} | Hook_carrier`;
     return;
   }
-  if (authPath) { history.replaceState(null, "", "/"); return route(); }
-  const page = path === "/" ? "overview" : path.slice(1);
-  if (!TITLES[page]) { history.replaceState(null, "", "/"); return route(); }
+  if (authPath) { history.replaceState(null, "", "/dashboard"); return route(); }
+  const page = path === "/dashboard" ? "overview" : path.slice(1);
+  if (!TITLES[page]) { history.replaceState(null, "", "/dashboard"); return route(); }
+  if (page === "guide") { $("#guide-slot-app").append($("#guide")); renderGuide(); }
   $("#auth-page").hidden = true; $("#app-shell").hidden = false;
   state.tab = page;
   $$(".page").forEach((p) => (p.hidden = p.dataset.page !== page));
@@ -1086,20 +1356,36 @@ document.addEventListener("click", (e) => {
 });
 addEventListener("popstate", route);
 
+const AUTH_TEXT = {
+  login: ["Log in", "Log in"], signup: ["Create your organization", "Create account"],
+  "forgot-password": ["Reset your password", "Send reset link"], "reset-password": ["Choose a new password", "Set new password"],
+};
+async function verifyEmail() {
+  const token = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+  try { await api("/v1/auth/verify-email", { method: "POST", body: { token } }); toast("Email confirmed. Thanks!"); }
+  catch (x) { toast(x.message, true); }
+  if (state.me) state.me.email_verified = true;
+  history.replaceState(null, "", state.me ? "/dashboard" : "/login");
+  if (state.me) setMe(state.me); else route();
+}
 function setAuthMode(mode) {
   state.authMode = mode;
-  const signup = mode === "signup";
-  $$('[data-only="signup"]').forEach((el) => (el.hidden = !signup));
-  $$('[data-only="org"]').forEach((el) => (el.hidden = !signup || !!state.invite));
-  $("#invite-note").hidden = !state.invite;
-  $("#auth-title").textContent = signup ? (state.invite ? "Create an account to join" : "Create your organization") : "Log in";
-  $("#auth-submit").textContent = signup ? (state.invite ? "Create account and join" : "Create account") : (state.invite ? "Log in and join" : "Log in");
-  $("#a-pw").autocomplete = signup ? "new-password" : "current-password";
-  const hash = state.invite ? `#invite=${encodeURIComponent(state.invite)}` : "";
-  $("#auth-other").innerHTML = signup
-    ? `Already have an account? <a href="/login${hash}" data-link>Log in</a>`
-    : `New here? <a href="/signup${hash}" data-link>Create an account</a>`;
-  $("#auth-err").hidden = true;
+  const signup = mode === "signup", invite = !!state.invite;
+  const shown = { signup, org: signup && !invite, email: mode !== "reset-password", password: mode !== "forgot-password", code: false };
+  for (const [k, v] of Object.entries(shown)) $$(`#auth-form [data-only="${k}"]`).forEach((el) => (el.hidden = !v));
+  $("#invite-note").hidden = !invite;
+  let [title, submit] = AUTH_TEXT[mode];
+  if (invite && signup) [title, submit] = ["Create an account to join", "Create account and join"];
+  if (invite && mode === "login") submit = "Log in and join";
+  $("#auth-title").textContent = title; $("#auth-submit").textContent = submit;
+  $("#a-pw-label").textContent = mode === "reset-password" ? "New password (at least 10 characters)" : "Password";
+  $("#a-pw").autocomplete = signup || mode === "reset-password" ? "new-password" : "current-password";
+  const hash = invite ? `#invite=${encodeURIComponent(state.invite)}` : "";
+  $("#auth-other").innerHTML = {
+    signup: `Already have an account? <a href="/login${hash}" data-link>Log in</a>`,
+    login: `New here? <a href="/signup${hash}" data-link>Create an account</a><br><a href="/forgot-password" data-link>Forgot your password?</a>`,
+  }[mode] ?? `Remembered it? <a href="/login" data-link>Log in</a>`;
+  $("#auth-err").hidden = true; $("#auth-note").hidden = true;
 }
 function clearInvite() { state.invite = null; history.replaceState(null, "", location.pathname); $("#invite-note").hidden = true; }
 $("#auth-form").onsubmit = (e) => {
@@ -1109,20 +1395,38 @@ $("#auth-form").onsubmit = (e) => {
     const email = $("#a-email").value.trim(), password = $("#a-pw").value;
     try {
       let me;
+      if (state.authMode === "forgot-password") {
+        const { data } = await api("/v1/auth/forgot-password", { method: "POST", body: { email } });
+        $("#auth-note").textContent = `${data.detail} It expires in an hour.`; $("#auth-note").hidden = false;
+        return;
+      }
+      if (state.authMode === "reset-password") {
+        const token = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+        await api("/v1/auth/reset-password", { method: "POST", body: { token, password } });
+        $("#a-pw").value = ""; go("/login");
+        toast("Password changed, and you're signed out everywhere. Log in with the new one.");
+        return;
+      }
       if (state.authMode === "signup") {
         const body = { name: $("#a-name").value.trim(), email, password };
         if (state.invite) body.invite = state.invite; else body.org_name = $("#a-org").value.trim();
         me = (await api("/v1/auth/signup", { method: "POST", body })).data;
       } else {
-        me = (await api("/v1/auth/login", { method: "POST", body: { email, password } })).data;
+        const code = $("#a-code").value.trim();
+        me = (await api("/v1/auth/login", { method: "POST", body: { email, password, ...(code && { code }) } })).data;
         if (state.invite) me = (await api("/v1/auth/accept-invite", { method: "POST", body: { token: state.invite } })).data;
       }
       const joined = !!state.invite; clearInvite();
       $("#a-pw").value = "";
-      history.replaceState(null, "", "/");
+      history.replaceState(null, "", "/dashboard");
       setMe(me);
       toast(joined ? `You joined ${me.org.name}.` : `Welcome, ${me.name}.`);
     } catch (err) {
+      if (err.message === "two_factor_required") {
+        $$('#auth-form [data-only="code"]').forEach((el) => (el.hidden = false)); $("#a-code").focus();
+        $("#auth-note").textContent = "Two-factor login is on. Enter the 6-digit code from your authenticator app.";
+        $("#auth-note").hidden = false; return;
+      }
       $("#auth-err").textContent = err.message.replace(/^String should have at least 10 characters$/, "Use at least 10 characters for the password.")
         .replace(/String should match pattern.*/, "That email address doesn't look right."); $("#auth-err").hidden = false;
     }
@@ -1147,16 +1451,102 @@ async function connectTest(e) { return busy(e.target, async () => {
   poll(true);
 }); }
 $$("[data-connect-test]").forEach((b) => (b.onclick = connectTest));
-$("#new-key").onclick = (e) => busy(e.target, async () => {
-  const { data } = await api("/v1/org/api-key", { method: "POST" });
-  $("#key-value").textContent = data.api_key; $("#key-box").hidden = false;
-  $("#key-curl").textContent = `curl -X POST ${location.origin}/v1/events \
-  -H "Authorization: Bearer ${data.api_key}" \
-  -H "Content-Type: application/json" \
-  -d '{"event_type": "order.paid", "payload": {"order_id": 1}}'`;
-});
-const copy = (text, what) => navigator.clipboard.writeText(text).then(() => toast(`${what} copied.`), () => toast("Couldn't copy. Select it instead.", true));
 $("#copy-key").onclick = () => copy($("#key-value").textContent, "API key");
+
+/* ---------- settings: keys, two-factor, sessions, data, audit ---------- */
+// Destructive buttons ask twice: the first click arms them, the second (within 4 s) acts.
+function armed(btn, label = "Click again to confirm") {
+  if (btn.dataset.armed) return true;
+  btn.dataset.armed = btn.textContent; btn.textContent = label; btn.classList.add("confirm");
+  setTimeout(() => { if (btn.dataset.armed) { btn.textContent = btn.dataset.armed; delete btn.dataset.armed; btn.classList.remove("confirm"); } }, 4000);
+  return false;
+}
+const ACTIONS = {
+  "organization.created": "created the organization", "member.joined": "joined", "user.logged_in": "logged in",
+  "member.removed": "removed a member", "member.role_changed": "changed a role", "invite.created": "created an invite",
+  "invite.revoked": "revoked an invite", "api_key.created": "created an API key", "api_key.revoked": "revoked an API key",
+  "endpoint.created": "added an endpoint", "endpoint.updated": "changed endpoint settings", "endpoint.deleted": "deleted an endpoint",
+  "endpoint.secret_rotated": "rotated a signing secret", "delivery.replayed": "replayed a delivery",
+  "deliveries.replayed_all": "replayed the dead-letter queue", "event.resent": "re-sent an event",
+  "organization.exported": "downloaded all data", "user.two_factor_on": "turned on two-factor login",
+  "user.two_factor_off": "turned off two-factor login",
+};
+let auditRows = [];
+async function loadSettings(more = false) {
+  const owner = state.me.org.role === "owner";
+  const { data: keys } = await api("/v1/org/api-keys");
+  $("#keys-empty").hidden = keys.length > 0;
+  $("#keys").innerHTML = keys.map((k) => `<tr><td><strong>${esc(k.name)}</strong></td><td><code>${esc(k.prefix)}…</code></td>
+    <td>${k.scope === "send" ? "send events only" : "full API"}</td><td class="hint">${ago(k.created_at)}</td>
+    <td class="hint">${k.last_used_at ? ago(k.last_used_at) : "never"}</td>
+    <td class="hint">${k.expires_at ? new Date(k.expires_at).toLocaleDateString() : "never"}</td>
+    <td>${owner ? `<button class="btn sm danger" data-revoke-key="${k.id}">Revoke</button>` : ""}</td></tr>`).join("");
+  const tf = state.me.two_factor_enabled;
+  $("#tf-status").innerHTML = tf ? `<span class="hl st delivered">✓ on</span> You'll be asked for a code when you log in.` : `<span class="hl st queued">off</span>`;
+  $("#tf-off").hidden = tf; $("#tf-on").hidden = !tf; if (tf) $("#tf-setup-box").hidden = true;
+  if (!owner) return;
+  const q = new URLSearchParams({ limit: "50", ...(more && auditRows.length && { before: auditRows.at(-1).created_at }) });
+  const { data } = await api(`/v1/org/audit?${q}`);
+  auditRows = more ? [...auditRows, ...data] : data;
+  $("#audit-more").hidden = data.length < 50;
+  $("#audit").innerHTML = auditRows.map((a) => `<tr><td class="hint" title="${esc(new Date(a.created_at).toLocaleString())}">${ago(a.created_at)}</td>
+    <td>${esc(a.actor)}</td><td>${esc(ACTIONS[a.action] || a.action)}</td>
+    <td>${esc(a.target)}${a.details ? ` <span class="hint">${esc(Object.entries(a.details).filter(([, v]) => v != null).map(([k, v]) => `${k.replaceAll("_", " ")}: ${Array.isArray(v) ? v.join(", ") : v}`).join("; "))}</span>` : ""}</td>
+    <td class="hint">${esc(a.ip || "")}</td></tr>`).join("") || `<tr><td colspan="5" class="hint">Nothing yet.</td></tr>`;
+}
+$("#audit-more").onclick = (e) => busy(e.target, () => loadSettings(true));
+$("#k-create").onclick = (e) => busy(e.target, async () => {
+  const body = { name: $("#k-name").value.trim() || "Server key", scope: $("#k-scope").value };
+  if ($("#k-expires").value) body.expires_in_days = +$("#k-expires").value;
+  const { data } = await api("/v1/org/api-keys", { method: "POST", body });
+  $("#key-value").textContent = data.api_key; $("#key-box").hidden = false; $("#k-name").value = "";
+  $("#key-curl").textContent = `curl -X POST ${location.origin}/v1/events \\\n  -H "Authorization: Bearer ${data.api_key}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"event_type": "order.paid", "payload": {"order_id": 1}}'`;
+  toast(`Key "${data.name}" created.`); await loadSettings();
+});
+$("#keys").onclick = (e) => {
+  const b = e.target.closest("[data-revoke-key]"); if (!b || !armed(b, "Revoke now?")) return;
+  busy(b, async () => { await api(`/v1/org/api-keys/${b.dataset.revokeKey}`, { method: "DELETE" }); toast("Key revoked. It stopped working immediately."); await loadSettings(); });
+};
+$("#revoke-others").onclick = (e) => busy(e.target, async () => {
+  const { data } = await api("/v1/auth/sessions/revoke-others", { method: "POST" });
+  toast(data.revoked ? `Logged out ${data.revoked} other device${data.revoked > 1 ? "s" : ""}.` : "You weren't logged in anywhere else.");
+});
+$("#tf-setup").onclick = (e) => busy(e.target, async () => {
+  const { data } = await api("/v1/auth/2fa/setup", { method: "POST" });
+  $("#tf-secret").textContent = data.secret.match(/.{1,4}/g).join(" "); $("#tf-uri").href = data.otpauth_uri;
+  $("#tf-setup-box").hidden = false; $("#tf-off").hidden = true; $("#tf-code").focus();
+});
+$("#tf-enable").onclick = (e) => busy(e.target, async () => {
+  const { data } = await api("/v1/auth/2fa/enable", { method: "POST", body: { code: $("#tf-code").value.trim() } });
+  $("#tf-code").value = ""; state.me = data; toast("Two-factor login is on."); await loadSettings();
+});
+$("#tf-disable").onclick = (e) => busy(e.target, async () => {
+  const { data } = await api("/v1/auth/2fa/disable", { method: "POST", body: { code: $("#tf-off-code").value.trim() } });
+  $("#tf-off-code").value = ""; state.me = data; toast("Two-factor login is off."); await loadSettings();
+});
+$("#del-org").onclick = (e) => {
+  $("#data-err").textContent = "";
+  if (!armed(e.target, "Delete everything?")) return;
+  busy(e.target, async () => {
+    try { await api("/v1/org", { method: "DELETE", body: { confirm: $("#del-org-name").value } }); }
+    catch (x) { $("#data-err").textContent = x.message; return; }
+    history.replaceState(null, "", "/login"); setMe(null);
+    toast("Organization deleted. Log in again to continue with any other organizations.");
+  });
+};
+$("#del-me").onclick = (e) => {
+  $("#data-err").textContent = "";
+  if (!armed(e.target, "Delete my account?")) return;
+  busy(e.target, async () => {
+    try { await api("/v1/auth/me", { method: "DELETE", body: { password: $("#del-me-pw").value } }); }
+    catch (x) { $("#data-err").textContent = x.message; return; }
+    history.replaceState(null, "", "/"); setMe(null); toast("Your account is deleted.");
+  });
+};
+$("#vb-resend").onclick = (e) => busy(e.target, async () => {
+  const { data } = await api("/v1/auth/resend-verification", { method: "POST" });
+  toast(data.sent ? "Sent. Check your inbox." : "Your email is already confirmed.");
+});
 
 /* ---------- team ---------- */
 async function loadTeam() {
@@ -1166,14 +1556,17 @@ async function loadTeam() {
     <td><strong>${esc(m.name)}</strong>${m.id === state.me.id ? ` <span class="hint">(you)</span>` : ""}</td>
     <td><code>${esc(m.email)}</code></td><td><span class="hl role ${m.role}">${m.role}</span></td>
     <td class="hint">${ago(m.joined_at)}</td>
-    <td>${owner && m.id !== state.me.id ? `<button class="btn sm" data-remove="${m.id}" data-name="${esc(m.name)}">Remove</button>` : ""}</td></tr>`).join("");
+    <td style="white-space:nowrap">${owner && m.id !== state.me.id ? `<button class="btn sm" data-role="${m.role === "owner" ? "member" : "owner"}" data-id="${m.id}" data-name="${esc(m.name)}">Make ${m.role === "owner" ? "member" : "owner"}</button>
+      <button class="btn sm danger" data-remove="${m.id}" data-name="${esc(m.name)}">Remove</button>` : ""}</td></tr>`).join("");
   $("#pending-box").hidden = !owner || !data.invites.length;
   $("#pending").innerHTML = data.invites.map((i) => `<tr><td>${i.email ? esc(i.email) : `<span class="hint">anyone with the link</span>`}</td>
     <td><span class="hl role ${i.role}">${i.role}</span></td><td class="hint">${new Date(i.expires_at).toLocaleDateString()}</td>
     <td><button class="btn sm" data-revoke="${i.id}">Revoke</button></td></tr>`).join("");
 }
 $("#members").onclick = (e) => {
-  const b = e.target.closest("[data-remove]"); if (!b) return;
+  const r = e.target.closest("[data-role]");
+  if (r) return busy(r, async () => { await api(`/v1/org/members/${r.dataset.id}`, { method: "PATCH", body: { role: r.dataset.role } }); toast(`${r.dataset.name} is now ${r.dataset.role === "owner" ? "an owner" : "a member"}.`); await loadTeam(); });
+  const b = e.target.closest("[data-remove]"); if (!b || !armed(b, "Remove?")) return;
   busy(b, async () => { await api(`/v1/org/members/${b.dataset.remove}`, { method: "DELETE" }); toast(`${b.dataset.name} was removed.`); await loadTeam(); });
 };
 $("#pending").onclick = (e) => {
@@ -1351,6 +1744,39 @@ $("#detail-ask").onclick = () => {
   const id = state.detailId; $("#detail").close(); go("/assistant");
   askAi(`What happened to delivery ${id}? Explain why it ended up the way it did and what I should do.`);
 };
+
+/* ---------- integration guide ---------- */
+state.guideLang = "curl";
+function snippet(kind) {
+  let lang = state.guideLang;
+  if (kind === "verify" && lang === "curl") lang = "python"; // curl can't verify; show Python
+  if (kind === "verify" && lang !== "php") return SNIPPETS[lang];
+  return $(`script[data-snippet="${kind}-${lang}"]`).textContent.trim().replaceAll("{HOST}", location.origin);
+}
+function renderGuide() {
+  $$("#guide [data-snip]").forEach((pre) => (pre.textContent = snippet(pre.dataset.snip)));
+  $$("#guide-lang button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.g === state.guideLang));
+  const signedIn = !!state.me, owner = state.me?.org.role === "owner";
+  const show = { out: !signedIn, in: signedIn, owner: signedIn && owner, member: signedIn && !owner };
+  $$("#guide [data-when]").forEach((el) => (el.hidden = !show[el.dataset.when]));
+  if (!signedIn) $$("#guide .gstatus").forEach((el) => (el.textContent = ""));
+}
+function gstatus(id, done, text) { const el = $(id); el.className = `gstatus hl ${done ? "done" : "wait"}`; el.textContent = text; }
+async function loadGuideStatus() {
+  const [{ data: s }, { data: eps }, { data: latest }] = await Promise.all([api("/v1/stats"), api("/v1/endpoints"), api("/v1/events?limit=1")]);
+  gstatus("#g2-status", s.events > 0, s.events ? `✓ ${fmt(s.events)} received, latest ${latest[0].event_type} ${ago(latest[0].created_at)}` : "waiting for your first event…");
+  gstatus("#g3-status", eps.length > 0, eps.length ? `✓ ${eps.length} endpoint${eps.length > 1 ? "s" : ""}` : "no endpoints yet");
+  gstatus("#g4-status", s.delivered > 0, s.delivered ? `✓ ${fmt(s.delivered)} delivered` : "nothing delivered yet");
+}
+$("#guide-lang").onclick = (e) => { const b = e.target.closest("button"); if (b) { state.guideLang = b.dataset.g; renderGuide(); } };
+$("#guide").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-copy]"); if (b) copy(b.previousElementSibling.textContent, "Code");
+});
+$("#g-key-btn").onclick = (e) => busy(e.target, async () => {
+  const { data } = await api("/v1/org/api-keys", { method: "POST", body: { name: "Server key", scope: "full" } });
+  $("#g-env").textContent = `HOOK_CARRIER_KEY=${data.api_key}`; $("#g-key-box").hidden = false;
+  gstatus("#g1-status", true, "✓ key created");
+});
 
 /* ---------- receiver inbox ---------- */
 let inbox = [];
@@ -1732,6 +2158,8 @@ async function poll(force = false) {
     if (state.tab === "charts" && (force || ticks % 3 === 0)) await loadCharts();
     if (state.tab === "endpoints" && (force || ticks % 3 === 0)) await loadEndpoints();
     if (state.tab === "team" && (force || ticks % 5 === 0)) await loadTeam();
+    if (state.tab === "guide" && (force || ticks % 3 === 0)) await loadGuideStatus();
+    if (state.tab === "settings" && force) await loadSettings();
     $("#live").classList.add("on"); $("#live span").textContent = "live";
   } catch (e) {
     if (state.me) { $("#live").classList.remove("on"); $("#live span").textContent = "can't reach the API"; }

@@ -1,11 +1,13 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.crypto import encrypt
 from app.db import get_session
+from app.guards import record
 from app.models import App, Endpoint
 from app.rules import envelope, matches, render
 from app.schemas import (
@@ -27,6 +29,7 @@ router = APIRouter(prefix="/v1/endpoints", tags=["endpoints"])
 @router.post("", response_model=EndpointCreated, status_code=status.HTTP_201_CREATED)
 async def create_endpoint(
     body: EndpointCreate,
+    request: Request,
     app: App = Depends(get_current_app),
     session: AsyncSession = Depends(get_session),
 ) -> EndpointCreated:
@@ -36,9 +39,11 @@ async def create_endpoint(
     except UnsafeDestination as e:
         raise HTTPException(status_code=422, detail=str(e)) from None
     secret = generate_secret()
-    endpoint = Endpoint(app_id=app.id, url=body.url, secret=secret,
+    endpoint = Endpoint(app_id=app.id, url=body.url, secret=encrypt(secret),
                         **body.model_dump(exclude={"url"}, mode="json"))
     session.add(endpoint)
+    await session.flush()
+    record(session, request, app.id, "endpoint.created", body.url)
     await session.commit()
     await session.refresh(endpoint)
     return EndpointCreated(**EndpointOut.model_validate(endpoint).model_dump(), secret=secret)
@@ -100,6 +105,7 @@ async def get_endpoint(
 async def update_endpoint(
     endpoint_id: uuid.UUID,
     body: EndpointUpdate,
+    request: Request,
     app: App = Depends(get_current_app),
     session: AsyncSession = Depends(get_session),
 ) -> Endpoint:
@@ -112,6 +118,8 @@ async def update_endpoint(
         setattr(endpoint, field, value)
     if body.reset_circuit:
         endpoint.circuit_open_until, endpoint.consecutive_failures = None, 0
+    record(session, request, app.id, "endpoint.updated", endpoint.url,
+           changed=sorted(changes) + (["circuit reset"] if body.reset_circuit else []))
     await session.commit()
     await session.refresh(endpoint)
     return endpoint
@@ -121,6 +129,7 @@ async def update_endpoint(
 async def rotate_secret(
     endpoint_id: uuid.UUID,
     body: RotateIn,
+    request: Request,
     app: App = Depends(get_current_app),
     session: AsyncSession = Depends(get_session),
 ) -> EndpointCreated:
@@ -128,8 +137,10 @@ async def rotate_secret(
     and the old secret, so the receiver can switch over whenever it's ready."""
     endpoint = await _owned(session, app, endpoint_id)
     secret = generate_secret()
-    endpoint.old_secret, endpoint.secret = endpoint.secret, secret
+    endpoint.old_secret, endpoint.secret = endpoint.secret, encrypt(secret)
     endpoint.old_secret_expires_at = datetime.now(UTC) + timedelta(hours=body.overlap_hours)
+    record(session, request, app.id, "endpoint.secret_rotated", endpoint.url,
+           overlap_hours=body.overlap_hours)
     await session.commit()
     await session.refresh(endpoint)
     return EndpointCreated(**EndpointOut.model_validate(endpoint).model_dump(), secret=secret)
@@ -155,13 +166,16 @@ async def preview(
 @router.delete("/{endpoint_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_endpoint(
     endpoint_id: uuid.UUID,
+    request: Request,
     app: App = Depends(get_current_app),
     session: AsyncSession = Depends(get_session),
 ) -> None:
     """Delete an endpoint and its delivery history."""
-    result = await session.execute(
+    url = await session.scalar(
         delete(Endpoint).where(Endpoint.id == endpoint_id, Endpoint.app_id == app.id)
+        .returning(Endpoint.url)
     )
-    await session.commit()
-    if result.rowcount == 0:
+    if url is None:
         raise HTTPException(status_code=404, detail="Endpoint not found")
+    record(session, request, app.id, "endpoint.deleted", url)
+    await session.commit()

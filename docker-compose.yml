@@ -1,6 +1,16 @@
 x-app-env: &app-env
   DATABASE_URL: postgresql+asyncpg://hookforge:hookforge@postgres:5432/hookforge
-  ADMIN_TOKEN: ${ADMIN_TOKEN:-change-me}
+  # Required: encrypts signing secrets and two-factor secrets in the database.
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env - see .env.example}
+  # Optional: turns on POST /v1/apps (creating organizations from scripts).
+  ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+  # Optional email (verification, password reset); without it emails go to the api log.
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:-Hook_carrier <no-reply@localhost>}
+  PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
   # The bundled test server: the worker reaches it here (the only private address the SSRF
   # guard lets through), the browser at localhost:9000.
   DEMO_RECEIVER_URL: http://receiver:9000/webhook

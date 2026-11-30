@@ -20,13 +20,34 @@ and an AI delivery debugger that answers questions about your own deliveries.
 
 ```bash
 cp .env.example .env
+# set ENCRYPTION_KEY in .env (required), e.g. to the output of:
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 docker compose up --build
 ```
 
-Open **http://localhost:8000** for the home page (what it does, use cases, FAQ), create an account, and you land on the dashboard. Every view
-has its own address: `/home`, `/login`, `/signup`, `/` (overview when logged in), `/deliveries`, `/events`, `/charts`,
-`/endpoints`, `/signatures`, `/team`, `/settings`. It's still one HTML file with no build
-step: the server returns it for each of those paths and a small router shows the right page. API docs are at http://localhost:8000/docs.
+Open **http://localhost:8000**:
+
+| Address | What's there |
+| --- | --- |
+| `/` | Home page: what it does, use cases, FAQ |
+| `/guide` | Integration guide: API key, sending events, registering your customers' endpoints, verifying (curl, Node.js, Python, PHP). Logged in, it's a live checklist. |
+| `/signup`, `/login` | Accounts |
+| `/dashboard` | Your dashboard; `/deliveries`, `/events`, `/charts`, `/endpoints`, `/signatures`, `/assistant`, `/team` and `/settings` are its pages |
+| `/docs` | API reference |
+
+It's one HTML file with no build step: the server returns it for each of those paths and a
+small router shows the right page.
+
+## Connecting your app
+
+1. **Get an API key** (Settings, or step 1 of the guide). Keep it in your server's environment.
+2. **Send events from your backend** with `POST /v1/events`, adding an `Idempotency-Key` so
+   your own retries never create duplicates.
+3. **Register your customers' endpoints.** Your app gives customers a field for their
+   webhook URL; when they save it, your backend calls `POST /v1/endpoints` and shows them
+   the signing secret from the response (returned once).
+4. **Give your customers the verification code** from the guide (Python, Node.js or PHP), so
+   their server checks signatures and skips repeated `webhook-id`s.
 
 `port 5432 already in use`? A local Postgres is running. Stop it, or change the host side
 of the mapping in `docker-compose.yml` (e.g. `"5433:5432"`) and use `localhost:5433` in tests.
@@ -223,7 +244,7 @@ pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql+asyncpg://hookforge:hookforge@localhost:5432/hookforge_test pytest -v
 ```
 
-CI (GitHub Actions) runs lint and the 43 tests on every push.
+CI (GitHub Actions) runs lint, a dependency vulnerability check and the 58 tests on every push.
 
 ## Project layout
 
@@ -255,33 +276,58 @@ tests/
 - **Worker sends in batches.** A batch waits for its slowest receiver. Fine at this scale;
   a per-endpoint stream would stop one slow customer from delaying others.
 
-## Security notes
+## Security
 
-- **HTTPS in, HTTPS out.** The API speaks plain HTTP; in production put TLS in front of it
-  (load balancer, Caddy or nginx). Endpoints must be `https://`.
-- **SSRF guard.** Endpoint hosts must resolve to public IPs. This is checked when the
-  endpoint is created and again before every send, because DNS can change. Loopback,
-  private, link-local and cloud-metadata addresses are refused. Redirects are not
-  followed. Remaining gap: a DNS-rebinding window between the check and the connect.
-  Pinning the resolved IP closes it.
-- **The bundled test server is the only exception to the SSRF guard**, and only at exactly
-  `DEMO_RECEIVER_URL/<key>`. Each organization gets its own key, so on a shared deployment
-  nobody sees anyone else's test webhooks. `ALLOW_INSECURE_ENDPOINTS` (allows any `http://`
-  and private address) exists for local development only; nothing sets it by default.
-- **Signing secrets are stored in plaintext.** HMAC needs the raw key, so hashing is not an
-  option. Encrypt them at rest with a KMS key in production.
-- **Passwords** are hashed with scrypt (Python's standard library), salted, compared in
-  constant time. A login for an unknown email takes as long as a wrong password, so
-  responses don't reveal which emails have accounts. 5 wrong tries per email or IP lock
-  login for 15 minutes. That counter lives in process memory; move it to Postgres when
-  running several API replicas.
-- **Sessions** are random tokens in an `HttpOnly; Secure; SameSite=Lax` cookie; only their
-  SHA-256 is stored, so a database leak doesn't leak sessions. SameSite=Lax is what stops
-  CSRF here; add CSRF tokens if that ever changes. Membership is re-checked on every
-  request, so removing someone locks them out immediately.
-- **API keys** are stored as SHA-256 hashes and shown once.
-- **Change `ADMIN_TOKEN`.** The default `change-me` lets anyone create organizations
-  through `POST /v1/apps`.
+**Accounts and access**
+- Passwords: scrypt (standard library), salted, compared in constant time. Unknown emails
+  take as long as wrong passwords, and "forgot password" answers the same either way, so
+  nobody can find out who has an account.
+- Two-factor login with any authenticator app (TOTP, RFC 6238). The secret is encrypted at
+  rest and a code can't be used twice. A password reset doesn't switch it off.
+- Email verification and password reset by single-use, expiring links (stored as hashes).
+  `REQUIRE_EMAIL_VERIFICATION=true` makes owners confirm before creating keys or invites.
+- Brute-force lockout (5 wrong tries per email or IP per 15 minutes), counted in Postgres so
+  it holds across restarts and API servers. The same shared counters cap events per
+  organization per second (`INGEST_LIMIT_PER_SECOND`) and AI questions per hour.
+- Sessions: random tokens in an `HttpOnly; Secure; SameSite=Lax` cookie, stored as SHA-256.
+  Membership is re-checked on every request. "Log out other devices" ends the rest, a
+  password reset ends all of them, and expired ones are deleted by housekeeping.
+- API keys: as many as you need, each named, `full` or `send`-only, optionally expiring,
+  with "last used". Shown once, stored as SHA-256, revoked instantly. Rotate without downtime
+  by running old and new side by side.
+- The admin route (`POST /v1/apps`) is off unless `ADMIN_TOKEN` is set to a real value.
+
+**Data**
+- Signing secrets and two-factor secrets are encrypted at rest (Fernet, from the
+  `cryptography` package) with `ENCRYPTION_KEY`. Keep that key stable and secret.
+- Events and their deliveries are deleted after `RETENTION_DAYS` (30); the audit log after
+  `AUDIT_RETENTION_DAYS` (365).
+- Owners can download everything the organization has stored (secrets left out) and delete
+  the organization. Anyone can delete their own account; an organization with other members
+  needs another owner first.
+- Audit log of every change (keys, members, invites, endpoints, rotations, replays,
+  exports, two-factor, logins) with who, when and from which IP. Owners only.
+
+**Outbound webhooks (SSRF)**
+- Endpoints must be `https://` and resolve to public addresses, checked when added and again
+  before every send. The worker then connects to exactly the IP that passed the check (with
+  the original Host header and TLS name), so DNS can't be switched in between (rebinding).
+  No redirects; no credentials in URLs.
+- The bundled test server is the only exception, at exactly `DEMO_RECEIVER_URL/<key>`.
+
+**Browser**
+- A strict Content-Security-Policy: only the dashboard's own script runs (allowed by its
+  SHA-256), no third-party origins, no framing. Plus `X-Frame-Options`, `nosniff`, a
+  referrer policy, and HSTS over HTTPS. Fonts are served locally (no Google requests).
+- Everything shown from the API is escaped. The AI assistant treats tool results as data,
+  never as instructions.
+
+**Supply chain**
+- CI runs `pip-audit` on every push; Dependabot opens weekly update pull requests for Python
+  packages, the Docker image and GitHub Actions.
+
+**Known limits:** one encryption key (no key rotation yet); no recovery codes for
+two-factor login (an owner can't reset it for you); no single sign-on.
 
 ## Roadmap
 
@@ -295,7 +341,8 @@ tests/
 - [x] Filters, body templates, rate limits, circuit breaker, zero-downtime secret rotation
 - [x] AI delivery debugger
 - [x] One-click deploy (Render)
-- [ ] Encrypt signing secrets at rest
+- [x] Security hardening: 2FA, email verification and reset, scoped expiring API keys,
+      audit log, encrypted secrets, retention, export and deletion, CSP, DNS pinning
 - [ ] Prometheus metrics, k6 load test
 
 ## What broke and how I fixed it

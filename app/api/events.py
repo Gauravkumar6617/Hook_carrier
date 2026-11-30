@@ -1,11 +1,13 @@
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import Text, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.db import get_session
+from app.guards import hit, record
 from app.models import App, Delivery, Event
 from app.schemas import EventCreate, EventOut, EventSummary
 from app.security import get_current_app
@@ -26,7 +28,12 @@ async def create_event(
 
     Send an `Idempotency-Key` header to make retries safe: the same key always
     returns the original event and never creates a second one.
+    Each organization may send INGEST_LIMIT_PER_SECOND events per second (429 above).
     """
+    if not await hit(f"ingest:{app.id}", 1, get_settings().ingest_limit_per_second):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                            detail="Too many events this second. Slow down and retry.",
+                            headers={"Retry-After": "1"})
     try:
         result = await ingest_event(session, app, body.event_type, body.payload, idempotency_key)
     except IdempotencyConflict:
@@ -99,6 +106,7 @@ async def list_events(
 @router.post("/{event_id}/resend", status_code=status.HTTP_202_ACCEPTED)
 async def resend(
     event_id: uuid.UUID,
+    request: Request,
     app: App = Depends(get_current_app),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, int]:
@@ -108,4 +116,5 @@ async def resend(
     )
     if event is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
+    record(session, request, app.id, "event.resent", str(event_id), type=event.event_type)
     return {"queued": await resend_event(session, event)}

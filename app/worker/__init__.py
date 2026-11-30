@@ -13,11 +13,13 @@ import random
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 from sqlalchemy import func, select, text, update
 
 from app.config import get_settings
+from app.crypto import decrypt
 from app.db import SessionLocal
 from app.models import Attempt, Delivery, Endpoint, Event
 from app.rules import envelope, render
@@ -130,11 +132,11 @@ async def deliver(client: httpx.AsyncClient, delivery_id: uuid.UUID, attempt: in
     body = json.dumps(payload, separators=(",", ":"))
     msg_id = str(event.id)  # same on every retry, so receivers can dedupe
     ts = int(time.time())
-    signature = sign(endpoint.secret, msg_id, ts, body)
+    signature = sign(decrypt(endpoint.secret), msg_id, ts, body)
     if endpoint.old_secret and endpoint.old_secret_expires_at and \
             endpoint.old_secret_expires_at > datetime.now(UTC):
         # Rotation overlap: receivers still on the old secret keep verifying.
-        signature += " " + sign(endpoint.old_secret, msg_id, ts, body)
+        signature += " " + sign(decrypt(endpoint.old_secret), msg_id, ts, body)
     headers = {
         "content-type": "application/json",
         "user-agent": "Hook_carrier/0.4",
@@ -147,8 +149,18 @@ async def deliver(client: httpx.AsyncClient, delivery_id: uuid.UUID, attempt: in
     error: str | None = None
     started = time.perf_counter()
     try:
-        await check_destination(endpoint.url)  # re-checked: DNS may have changed since creation
-        resp = await client.post(endpoint.url, content=body, headers=headers)
+        # Re-checked before every send (DNS may have changed), then pinned: we connect to
+        # the IP that passed the check, so DNS can't be swapped in between (rebinding).
+        url, extensions = endpoint.url, {}
+        pinned = await check_destination(endpoint.url)
+        if pinned:
+            parts = urlsplit(endpoint.url)
+            host = f"[{pinned}]" if ":" in pinned else pinned
+            url = urlunsplit(parts._replace(netloc=host + (f":{parts.port}" if parts.port else "")))
+            headers["host"] = parts.netloc
+            if parts.scheme == "https":
+                extensions["sni_hostname"] = parts.hostname  # TLS still checks the real name
+        resp = await client.post(url, content=body, headers=headers, extensions=extensions)
         status_code = resp.status_code
         if not 200 <= status_code < 300:
             error = f"HTTP {status_code}"
@@ -214,13 +226,42 @@ async def run_once(client: httpx.AsyncClient) -> int:
     return len(claimed)
 
 
+# Housekeeping: keep data only as long as it's needed. Safe to run on every worker at once.
+HOUSEKEEPING = [
+    # Old events go, with their deliveries and attempts, unless something is still pending.
+    """DELETE FROM events e WHERE e.created_at < now() - make_interval(days => :retention)
+         AND NOT EXISTS (SELECT 1 FROM deliveries d
+                          WHERE d.event_id = e.id AND d.status = 'pending')""",
+    "DELETE FROM audit_log WHERE created_at < now() - make_interval(days => :audit_retention)",
+    "DELETE FROM sessions WHERE expires_at < now()",
+    "DELETE FROM email_tokens WHERE expires_at < now() - interval '1 day'",
+    "DELETE FROM invites WHERE expires_at < now() - interval '30 days'",
+    "DELETE FROM rate_buckets WHERE window_start < now() - interval '1 day'",
+]
+HOUSEKEEPING_EVERY = 600  # seconds
+
+
+async def housekeeping() -> None:
+    s = get_settings()
+    params = {"retention": s.retention_days, "audit_retention": s.audit_retention_days}
+    async with SessionLocal() as session:
+        for sql in HOUSEKEEPING:
+            await session.execute(text(sql), params)
+        await session.commit()
+    log.info("housekeeping done")
+
+
 async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     timeout = get_settings().request_timeout_seconds
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
         log.info("worker started")
+        last_housekeeping = 0.0
         while True:
             try:
+                if time.monotonic() - last_housekeeping > HOUSEKEEPING_EVERY:
+                    last_housekeeping = time.monotonic()
+                    await housekeeping()
                 if not await run_once(client):
                     await asyncio.sleep(0.5)
             except Exception:

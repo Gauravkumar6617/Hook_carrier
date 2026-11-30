@@ -12,8 +12,18 @@ services:
         fromDatabase:
           name: hook-carrier-db
           property: connectionString
+      - key: ENCRYPTION_KEY  # encrypts signing and two-factor secrets; keep it
+        generateValue: true
       - key: ADMIN_TOKEN
         generateValue: true
+      - key: SMTP_HOST  # optional: email for verification and password reset
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        sync: false
       - key: EMBEDDED_WORKER
         value: "true"
       - key: EMBED_RECEIVER

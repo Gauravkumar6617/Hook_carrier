@@ -3,7 +3,7 @@ import asyncio
 from sqlalchemy import func, select
 
 from app.db import SessionLocal
-from app.models import App, Event
+from app.models import ApiKey, Event
 from tests.conftest import ADMIN_HEADERS
 
 EVENT = {"event_type": "order.paid", "payload": {"order_id": 123, "amount": 4999}}
@@ -29,9 +29,9 @@ async def test_api_key_is_stored_hashed(client):
     resp = await client.post("/v1/apps", json={"name": "Shop"}, headers=ADMIN_HEADERS)
     key = resp.json()["api_key"]
     async with SessionLocal() as s:
-        app = await s.scalar(select(App))
-    assert key.startswith("hf_live_")
-    assert app.api_key_hash != key and len(app.api_key_hash) == 64
+        row = await s.scalar(select(ApiKey))
+    assert key.startswith("hc_live_")
+    assert row.key_hash != key and len(row.key_hash) == 64 and row.prefix == key[:12]
 
 
 async def test_events_require_valid_api_key(client):
@@ -128,6 +128,6 @@ async def test_health_endpoints(client):
 
 
 async def test_every_dashboard_page_serves_the_app(client):
-    for path in ["/", "/home", "/login", "/signup", "/deliveries", "/assistant", "/settings"]:
+    for path in ["/", "/home", "/dashboard", "/guide", "/login", "/signup", "/deliveries", "/settings"]:
         resp = await client.get(path)
         assert resp.status_code == 200 and "<title>" in resp.text, path

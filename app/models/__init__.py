@@ -5,6 +5,8 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    BigInteger,
+    Boolean,
     DateTime,
     ForeignKey,
     Integer,
@@ -30,8 +32,6 @@ class App(Base):
         UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
-    # SHA-256 of the API key. The plain key is shown once and never stored.
-    api_key_hash: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -50,7 +50,7 @@ class Endpoint(Base):
     )
     url: Mapped[str] = mapped_column(Text, nullable=False)
     event_types: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
-    # ponytail: plaintext (HMAC needs the raw key); encrypt at rest with a KMS key for prod.
+    # Encrypted at rest (app.crypto); HMAC needs the raw key, so it can't be hashed.
     secret: Mapped[str] = mapped_column(Text, nullable=False)
     # Secret rotation: during the overlap window webhooks carry both signatures.
     old_secret: Mapped[str | None] = mapped_column(Text)
@@ -154,6 +154,10 @@ class User(Base):
     email: Mapped[str] = mapped_column(Text, nullable=False, unique=True)  # stored lowercased
     name: Mapped[str] = mapped_column(Text, nullable=False)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)  # scrypt, salted
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    totp_secret: Mapped[str | None] = mapped_column(Text)  # encrypted (app.crypto)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger)  # blocks code reuse
     created_at: Mapped[datetime] = _now()
 
 
@@ -199,3 +203,61 @@ class Invite(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _now()
+
+
+class ApiKey(Base):
+    """A key your servers use. Only its SHA-256 is stored; the key is shown once."""
+
+    __tablename__ = "api_keys"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    app_id: Mapped[uuid.UUID] = _fk("apps.id")
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    prefix: Mapped[str] = mapped_column(Text, nullable=False)  # first characters, to recognize it
+    key_hash: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    scope: Mapped[str] = mapped_column(Text, nullable=False, server_default="full")  # full | send
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = _now()
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AuditLog(Base):
+    """Who did what, when, from where. Written in the same transaction as the action."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    app_id: Mapped[uuid.UUID] = _fk("apps.id")
+    actor: Mapped[str] = mapped_column(Text, nullable=False)  # an email, or "API key <name>"
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    action: Mapped[str] = mapped_column(Text, nullable=False)  # e.g. api_key.created
+    target: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    details: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    ip: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now()
+
+
+class RateBucket(Base):
+    """A fixed-window counter shared by every server (login attempts, event intake...)."""
+
+    __tablename__ = "rate_buckets"
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    window_start: Mapped[datetime] = _now()
+    count: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class EmailToken(Base):
+    """Single-use link token for email verification or password reset (hash only)."""
+
+    __tablename__ = "email_tokens"
+
+    token_hash: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[uuid.UUID] = _fk("users.id")
+    purpose: Mapped[str] = mapped_column(Text, nullable=False)  # verify | reset
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

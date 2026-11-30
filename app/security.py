@@ -7,19 +7,20 @@ import re
 import secrets
 import socket
 from dataclasses import dataclass
+from datetime import timedelta
 from urllib.parse import urlsplit
 
-from fastapi import Cookie, Depends, Header, HTTPException, status
-from sqlalchemy import func, select
+from fastapi import Cookie, Depends, Header, HTTPException, Request, status
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db import get_session
-from app.models import App, LoginSession, Membership, User
+from app.models import ApiKey, App, LoginSession, Membership, User
 
 SESSION_COOKIE = "hc_session"
 
-API_KEY_PREFIX = "hf_live_"
+API_KEY_PREFIX = "hc_live_"
 
 
 def generate_api_key() -> str:
@@ -101,6 +102,7 @@ async def _login_from_cookie(token: str | None, session: AsyncSession) -> Login 
 
 
 async def get_login(
+    request: Request,
     hc_session: str | None = Cookie(default=None),
     session: AsyncSession = Depends(get_session),
 ) -> Login:
@@ -108,6 +110,7 @@ async def get_login(
     login = await _login_from_cookie(hc_session, session)
     if login is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Log in first")
+    request.state.actor = (login.user.email, login.user.id)
     return login
 
 
@@ -118,7 +121,12 @@ def require_owner(login: Login = Depends(get_login)) -> Login:
     return login
 
 
+# What a "send" key may call: sending events, nothing else.
+SEND_SCOPE = {("POST", "/v1/events")}
+
+
 async def get_current_app(
+    request: Request,
     authorization: str | None = Header(default=None),
     hc_session: str | None = Cookie(default=None),
     session: AsyncSession = Depends(get_session),
@@ -127,24 +135,54 @@ async def get_current_app(
 
     Servers send `Authorization: Bearer <api key>`; people in the dashboard send the
     session cookie, which acts for the organization they currently have selected.
+    Either way, who is acting is kept on request.state.actor for the audit log.
     """
     if authorization or not hc_session:
         key_hash = hash_api_key(_bearer_token(authorization))
-        app = await session.scalar(select(App).where(App.api_key_hash == key_hash))
-        if app is None:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API key")
+        row = (
+            await session.execute(
+                select(ApiKey, App).join(App, App.id == ApiKey.app_id).where(
+                    ApiKey.key_hash == key_hash,
+                    ApiKey.revoked_at.is_(None),
+                    or_(ApiKey.expires_at.is_(None), ApiKey.expires_at > func.now()),
+                )
+            )
+        ).first()
+        if row is None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                                detail="Invalid, expired or revoked API key")
+        key, app = row
+        if key.scope == "send" and (request.method, request.url.path) not in SEND_SCOPE:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                detail="This API key can only send events")
+        # Remember when the key was last used (at most once a minute, to spare writes).
+        await session.execute(
+            update(ApiKey).where(
+                ApiKey.id == key.id,
+                or_(ApiKey.last_used_at.is_(None),
+                    ApiKey.last_used_at < func.now() - timedelta(minutes=1)),
+            ).values(last_used_at=func.now())
+        )
+        await session.commit()
+        request.state.actor = (f"API key {key.name}", None)
         return app
     login = await _login_from_cookie(hc_session, session)
     if login is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
                             detail="Your session has expired. Log in again.")
+    request.state.actor = (login.user.email, login.user.id)
     return login.app
 
 
 def require_admin(authorization: str | None = Header(default=None)) -> None:
-    """Protects tenant creation. Constant-time comparison avoids timing attacks."""
+    """Protects tenant creation. Off unless ADMIN_TOKEN is set to something real.
+    Constant-time comparison avoids timing attacks."""
+    expected = get_settings().admin_token
+    if not expected or expected == "change-me":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="The admin API is off. Set ADMIN_TOKEN to turn it on.")
     token = _bearer_token(authorization)
-    if not hmac.compare_digest(token, get_settings().admin_token):
+    if not hmac.compare_digest(token, expected):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin token required")
 
 
@@ -152,32 +190,40 @@ class UnsafeDestination(ValueError):
     """Endpoint URL is not https, or points into a private network (SSRF)."""
 
 
-async def check_destination(url: str) -> None:
-    """Allow only https:// URLs that resolve to public IPs.
+async def resolve(host: str, port: int) -> list[str]:
+    infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    return [info[4][0] for info in infos]
+
+
+async def check_destination(url: str) -> str | None:
+    """Allow only https:// URLs that resolve to public IPs. Returns the IP to connect to.
 
     Runs when an endpoint is created and again before every send, because DNS can
-    change after creation. ALLOW_INSECURE_ENDPOINTS=true (local demo only) permits
-    http:// and private addresses, e.g. the mock receiver on the Docker network.
+    change after creation. The worker then connects to exactly the returned IP (with the
+    original Host header and TLS name), so a DNS answer can't change between this check
+    and the connection (DNS rebinding). Returns None when no pinning applies: the bundled
+    test server, or ALLOW_INSECURE_ENDPOINTS=true (local development only).
     """
     settings = get_settings()
     demo = settings.demo_receiver_url
     if demo and re.fullmatch(re.escape(demo) + r"/[A-Za-z0-9_-]{8,64}", url):
-        return  # the bundled test server, at exactly its own address
+        return None  # the bundled test server, at exactly its own address
     allow_insecure = settings.allow_insecure_endpoints
     parts = urlsplit(url)
     if parts.scheme != "https" and not (allow_insecure and parts.scheme == "http"):
         raise UnsafeDestination("Endpoint URL must use https://")
     if not parts.hostname:
         raise UnsafeDestination("Endpoint URL has no host")
+    if parts.username or parts.password:
+        raise UnsafeDestination("Endpoint URL can't contain a username or password")
     if allow_insecure:
-        return
-    # ponytail: check-then-connect leaves a DNS-rebinding window; pin the resolved IP
-    # in a custom httpx transport if that threat matters.
+        return None
     try:
-        infos = await asyncio.get_running_loop().getaddrinfo(parts.hostname, parts.port or 443)
+        addresses = await resolve(parts.hostname, parts.port or 443)
     except socket.gaierror:
         raise UnsafeDestination(f"Cannot resolve {parts.hostname}") from None
-    for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
+    for address in addresses:
+        ip = ipaddress.ip_address(address)
         if not ip.is_global:
             raise UnsafeDestination(f"{parts.hostname} resolves to non-public address {ip}")
+    return addresses[0]

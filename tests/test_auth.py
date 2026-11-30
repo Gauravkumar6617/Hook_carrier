@@ -81,7 +81,7 @@ async def test_invite_flow_member_permissions_and_removal(client):
         assert me["org"]["id"] == owner["org"]["id"] and me["org"]["role"] == "member"
         assert (await bob.get("/v1/stats")).json()["events"] == 1  # same organization's data
         # members can't do owner things
-        assert (await bob.post("/v1/org/api-key")).status_code == 403
+        assert (await bob.post("/v1/org/api-keys", json={"name": "x"})).status_code == 403
         assert (await bob.post("/v1/org/invites", json={})).status_code == 403
 
         # an invite works once
@@ -108,16 +108,6 @@ async def test_switch_between_organizations(client):
     back = (await client.post("/v1/auth/switch", json={"org_id": first["org"]["id"]})).json()
     assert back["org"]["name"] == "First"
     assert (await client.get("/v1/stats")).json()["events"] == 0  # data stays per organization
-
-
-async def test_rotated_api_key_works_and_old_one_stops(client):
-    await signup(client, "ada@example.com")
-    key1 = (await client.post("/v1/org/api-key")).json()["api_key"]
-    key2 = (await client.post("/v1/org/api-key")).json()["api_key"]
-    async with browser() as server:
-        ok = await server.get("/v1/stats", headers={"Authorization": f"Bearer {key2}"})
-        old = await server.get("/v1/stats", headers={"Authorization": f"Bearer {key1}"})
-    assert ok.status_code == 200 and old.status_code == 401
 
 
 async def test_no_cookie_no_key_is_rejected(client):

@@ -15,6 +15,7 @@ TEST_DB = os.environ.get(
 # Must be set before the app (and its engine) is imported.
 os.environ["DATABASE_URL"] = TEST_DB
 os.environ["ADMIN_TOKEN"] = "test-admin-token"
+os.environ["ENCRYPTION_KEY"] = "test-only-encryption-key"
 os.environ["MAX_PAYLOAD_BYTES"] = "1024"
 
 import pytest  # noqa: E402
@@ -44,7 +45,7 @@ def migrate_database():
 async def clean_tables():
     yield
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE invites, sessions, memberships, users, attempts, deliveries, events, endpoints, apps CASCADE"))
+        await conn.execute(text("TRUNCATE audit_log, api_keys, rate_buckets, email_tokens, invites, sessions, memberships, users, attempts, deliveries, events, endpoints, apps CASCADE"))
 
 
 @pytest.fixture
