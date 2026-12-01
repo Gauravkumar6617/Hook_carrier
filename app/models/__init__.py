@@ -85,6 +85,9 @@ class Event(Base):
     event_type: Mapped[str] = mapped_column(Text, nullable=False)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     idempotency_key: Mapped[str | None] = mapped_column(Text)
+    # Set for webhooks received at /in/{source}: they only ever go to that source's endpoint.
+    source_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sources.id", ondelete="CASCADE"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -130,6 +133,23 @@ class Delivery(Base):
     last_error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = _now()
+
+
+class Source(Base):
+    """An inbound webhook URL, /in/{id}, given to a provider such as Stripe or GitHub.
+    What arrives is verified with the provider's secret, deduplicated, stored as an event,
+    and delivered to one of this app's endpoints with the usual retries and replay."""
+
+    __tablename__ = "sources"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    app_id: Mapped[uuid.UUID] = _fk("apps.id")
+    endpoint_id: Mapped[uuid.UUID] = _fk("endpoints.id")
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)  # stripe | hmac
+    secret: Mapped[str] = mapped_column(Text, nullable=False)  # encrypted (app.crypto)
+    signature_header: Mapped[str | None] = mapped_column(Text)  # hmac only
+    created_at: Mapped[datetime] = _now()
 
 
 class Attempt(Base):

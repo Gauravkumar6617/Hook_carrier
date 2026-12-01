@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+asyncpg://hookforge:hookforge@localhost:5432/hookforge"
+    # Optional: rate-limit counters go to Redis instead of Postgres (falls back if it's down).
+    redis_url: str = ""
     max_payload_bytes: int = 256 * 1024
     # Protects POST /v1/apps. Empty (the default) or "change-me" turns that route off.
     admin_token: str = ""

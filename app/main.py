@@ -13,7 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import worker
-from app.api import apps, assistant, auth, deliveries, endpoints, events
+from app.api import apps, assistant, auth, deliveries, endpoints, events, sources
 from app.config import get_settings
 from app.db import get_session
 
@@ -53,6 +53,7 @@ app.include_router(endpoints.router)
 app.include_router(events.router)
 app.include_router(deliveries.router)
 app.include_router(assistant.router)
+app.include_router(sources.router)
 
 if get_settings().embed_receiver:
     from receiver.main import app as receiver_app

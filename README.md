@@ -106,6 +106,25 @@ Each endpoint has its own settings (Endpoints page, then **Settings**):
   every webhook carries both signatures. Receivers switch whenever they're ready; nothing
   fails in between.
 
+## Inbound webhooks
+
+Receive webhooks from Stripe, GitHub, Shopify and others through Hook_carrier, so your app
+can be down, deploying or buggy without losing one:
+
+```bash
+curl -X POST $HC/v1/sources -H "Authorization: Bearer $KEY" -d '{"name": "Stripe",
+  "provider": "stripe", "secret": "whsec_...", "endpoint_id": "<your app's endpoint>"}'
+# -> {"url": "https://.../in/<id>", ...}   give this URL to Stripe
+```
+
+- The provider's signature is checked first (`stripe`: `Stripe-Signature` with a 5-minute
+  replay window; `hmac`: HMAC-SHA256 of the body in one header, hex or base64). Bad: 401.
+- Stored once: deduped on Stripe's event id, or on the body for other providers, then 200.
+- Delivered to that one endpoint only (never to `*` subscribers), wrapped as
+  `{"type", "timestamp", "data": <original body>}` and signed by Hook_carrier, with the usual
+  retries, dead-letter queue and replay. Your app verifies one signature format for everything.
+- Bodies must be JSON objects; form-encoded providers aren't supported yet.
+
 ## AI delivery debugger
 
 The **Ask AI** page answers questions like "why are deliveries to this endpoint failing?"
@@ -149,9 +168,12 @@ Your app --POST /v1/events--> API --one transaction--> events + deliveries (Post
                    Customer endpoint (verifies signature, dedupes on webhook-id)
 ```
 
-- **Postgres is the queue.** No Kafka, RabbitMQ or Redis. An event and its deliveries are
+- **Postgres is the queue.** No Kafka or RabbitMQ. An event and its deliveries are
   written in one transaction (outbox pattern), so an accepted event can't be missing its
   deliveries.
+- **Redis for rate limits (optional).** With `REDIS_URL` set, per-organization ingest limits
+  and login lockouts are atomic `INCR` counters with a TTL, so a busy sender doesn't
+  cost a Postgres write per event. If Redis is down, the counters fall back to Postgres.
 - **Idempotent ingestion.** `INSERT ... ON CONFLICT DO NOTHING` on
   `(app_id, idempotency_key)`: the database picks the winner, so 20 concurrent retries
   create exactly one event (`test_concurrent_duplicates_create_one_event`).
@@ -202,6 +224,9 @@ Routes marked "API key" also accept a dashboard session.
 | GET, PATCH | `/v1/endpoints/{id}` | API key | Read or change filter, template, rate limit, status; close the circuit |
 | POST | `/v1/endpoints/{id}/preview` | API key | Run the filter and template on a sample event |
 | POST | `/v1/endpoints/{id}/rotate-secret` | API key | New secret, old one keeps signing during the overlap |
+| POST, GET | `/v1/sources` | API key | Create (returns the URL for the provider) or list inbound sources |
+| DELETE | `/v1/sources/{id}` | API key | Remove a source; its URL stops working |
+| POST | `/in/{source_id}` | provider signature | Where providers send webhooks |
 | POST | `/v1/assistant` | API key | Ask the AI delivery debugger (send the whole conversation) |
 | GET | `/v1/config` | none | Deployment info for the dashboard |
 | GET | `/healthz`, `/readyz` | none | Liveness, readiness (database reachable) |
@@ -244,7 +269,7 @@ pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql+asyncpg://hookforge:hookforge@localhost:5432/hookforge_test pytest -v
 ```
 
-CI (GitHub Actions) runs lint, a dependency vulnerability check and the 58 tests on every push.
+CI (GitHub Actions) runs lint, a dependency vulnerability check and the 63 tests on every push.
 
 ## Project layout
 
@@ -286,8 +311,8 @@ tests/
   rest and a code can't be used twice. A password reset doesn't switch it off.
 - Email verification and password reset by single-use, expiring links (stored as hashes).
   `REQUIRE_EMAIL_VERIFICATION=true` makes owners confirm before creating keys or invites.
-- Brute-force lockout (5 wrong tries per email or IP per 15 minutes), counted in Postgres so
-  it holds across restarts and API servers. The same shared counters cap events per
+- Brute-force lockout (5 wrong tries per email or IP per 15 minutes), counted in Redis or
+  Postgres so it holds across restarts and API servers. The same shared counters cap events per
   organization per second (`INGEST_LIMIT_PER_SECOND`) and AI questions per hour.
 - Sessions: random tokens in an `HttpOnly; Secure; SameSite=Lax` cookie, stored as SHA-256.
   Membership is re-checked on every request. "Log out other devices" ends the rest, a
@@ -343,7 +368,8 @@ two-factor login (an owner can't reset it for you); no single sign-on.
 - [x] One-click deploy (Render)
 - [x] Security hardening: 2FA, email verification and reset, scoped expiring API keys,
       audit log, encrypted secrets, retention, export and deletion, CSP, DNS pinning
-- [ ] Prometheus metrics, k6 load test
+- [x] Inbound webhooks: Stripe and HMAC verification, dedupe, retries and replay
+- [ ] k6 load test
 
 ## What broke and how I fixed it
 

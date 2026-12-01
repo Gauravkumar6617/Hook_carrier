@@ -22,8 +22,18 @@ jobs:
           --health-interval 2s
           --health-timeout 3s
           --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
 
     env:
+      REDIS_URL: redis://localhost:6379/0
       TEST_DATABASE_URL: postgresql+asyncpg://hookforge:hookforge@localhost:5432/hookforge_test
       ENCRYPTION_KEY: ci-only-not-secret
 
