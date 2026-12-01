@@ -1,3 +1,4 @@
+import uuid
 from dataclasses import dataclass
 from typing import Any
 
@@ -5,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import App, Delivery, Endpoint, Event
+from app.models import Delivery, Endpoint, Event, Source
 from app.rules import envelope, matches
 
 
@@ -14,15 +15,21 @@ async def fan_out(session: AsyncSession, event: Event, resend: bool = False) -> 
     filter matches it. With resend=True, existing deliveries restart with fresh attempts.
     Returns how many deliveries were queued.
     """
-    candidates = await session.execute(
-        select(Endpoint.id, Endpoint.filter).where(
-            Endpoint.app_id == event.app_id,
-            Endpoint.status == "active",
-            Endpoint.event_types.overlap([event.event_type, "*"]),
+    if event.source_id:
+        # A received webhook (Stripe, GitHub...) goes only to its source's endpoint, never to
+        # endpoints subscribed to "*": those are your customers.
+        ids = list(await session.scalars(
+            select(Source.endpoint_id).where(Source.id == event.source_id)))
+    else:
+        candidates = await session.execute(
+            select(Endpoint.id, Endpoint.filter).where(
+                Endpoint.app_id == event.app_id,
+                Endpoint.status == "active",
+                Endpoint.event_types.overlap([event.event_type, "*"]),
+            )
         )
-    )
-    env = envelope(event.event_type, event.created_at.isoformat(), event.payload)
-    ids = [endpoint_id for endpoint_id, rules in candidates if matches(rules, env)]
+        env = envelope(event.event_type, event.created_at.isoformat(), event.payload)
+        ids = [endpoint_id for endpoint_id, rules in candidates if matches(rules, env)]
     if not ids:
         return 0
     stmt = insert(Delivery).values(
@@ -59,10 +66,11 @@ class IngestResult:
 
 async def ingest_event(
     session: AsyncSession,
-    app: App,
+    app_id: uuid.UUID,
     event_type: str,
     payload: dict[str, Any],
     idempotency_key: str | None,
+    source_id: uuid.UUID | None = None,
 ) -> IngestResult:
     """Store an event exactly once per (app, idempotency_key).
 
@@ -74,10 +82,11 @@ async def ingest_event(
     stmt = (
         insert(Event)
         .values(
-            app_id=app.id,
+            app_id=app_id,
             event_type=event_type,
             payload=payload,
             idempotency_key=idempotency_key,
+            source_id=source_id,
         )
         .returning(Event)
     )
@@ -92,7 +101,7 @@ async def ingest_event(
 
     # Conflict: an event with this key already exists for this app.
     existing = await session.scalar(
-        select(Event).where(Event.app_id == app.id, Event.idempotency_key == idempotency_key)
+        select(Event).where(Event.app_id == app_id, Event.idempotency_key == idempotency_key)
     )
     assert existing is not None  # the conflict guarantees it exists
     if existing.event_type != event_type or existing.payload != payload:

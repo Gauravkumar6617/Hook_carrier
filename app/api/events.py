@@ -35,7 +35,7 @@ async def create_event(
                             detail="Too many events this second. Slow down and retry.",
                             headers={"Retry-After": "1"})
     try:
-        result = await ingest_event(session, app, body.event_type, body.payload, idempotency_key)
+        result = await ingest_event(session, app.id, body.event_type, body.payload, idempotency_key)
     except IdempotencyConflict:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

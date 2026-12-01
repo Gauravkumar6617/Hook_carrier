@@ -284,3 +284,27 @@ class ResetIn(BaseModel):
 class TwoFactorSetup(BaseModel):
     secret: str = Field(description="Type this into your authenticator app")
     otpauth_uri: str
+
+
+class SourceCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100, examples=["Stripe live"])
+    provider: Literal["stripe", "hmac"] = Field(
+        description="stripe: Stripe-Signature. hmac: HMAC-SHA256 of the body in one header, "
+                    "hex or base64 (GitHub, Shopify and most others).")
+    secret: str = Field(min_length=1, max_length=500,
+                        description="The provider's signing secret, e.g. Stripe's whsec_...")
+    endpoint_id: uuid.UUID = Field(description="Where verified webhooks are delivered")
+    signature_header: str = Field("X-Hub-Signature-256", min_length=1, max_length=100,
+                                  description="hmac only: the header carrying the signature")
+
+
+class SourceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    provider: str
+    endpoint_id: uuid.UUID
+    signature_header: str | None
+    created_at: datetime
+    url: str = Field("", description="Give this URL to the provider")
