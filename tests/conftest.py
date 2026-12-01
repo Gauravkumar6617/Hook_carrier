@@ -24,6 +24,7 @@ from sqlalchemy import text  # noqa: E402
 
 from app.config import get_settings  # noqa: E402
 from app.db import engine  # noqa: E402
+from app.guards import redis_client  # noqa: E402
 from app.main import app as fastapi_app  # noqa: E402
 
 get_settings.cache_clear()
@@ -46,6 +47,8 @@ async def clean_tables():
     yield
     async with engine.begin() as conn:
         await conn.execute(text("TRUNCATE audit_log, api_keys, rate_buckets, email_tokens, invites, sessions, memberships, users, attempts, deliveries, events, endpoints, apps CASCADE"))
+    if r := redis_client():
+        await r.flushdb()
 
 
 @pytest.fixture

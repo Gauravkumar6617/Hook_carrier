@@ -149,9 +149,12 @@ Your app --POST /v1/events--> API --one transaction--> events + deliveries (Post
                    Customer endpoint (verifies signature, dedupes on webhook-id)
 ```
 
-- **Postgres is the queue.** No Kafka, RabbitMQ or Redis. An event and its deliveries are
+- **Postgres is the queue.** No Kafka or RabbitMQ. An event and its deliveries are
   written in one transaction (outbox pattern), so an accepted event can't be missing its
   deliveries.
+- **Redis for rate limits (optional).** With `REDIS_URL` set, per-organization ingest limits
+  and login lockouts are atomic `INCR` counters with a TTL, so a busy sender doesn't
+  cost a Postgres write per event. If Redis is down, the counters fall back to Postgres.
 - **Idempotent ingestion.** `INSERT ... ON CONFLICT DO NOTHING` on
   `(app_id, idempotency_key)`: the database picks the winner, so 20 concurrent retries
   create exactly one event (`test_concurrent_duplicates_create_one_event`).
@@ -244,7 +247,7 @@ pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql+asyncpg://hookforge:hookforge@localhost:5432/hookforge_test pytest -v
 ```
 
-CI (GitHub Actions) runs lint, a dependency vulnerability check and the 58 tests on every push.
+CI (GitHub Actions) runs lint, a dependency vulnerability check and the 60 tests on every push.
 
 ## Project layout
 
@@ -286,8 +289,8 @@ tests/
   rest and a code can't be used twice. A password reset doesn't switch it off.
 - Email verification and password reset by single-use, expiring links (stored as hashes).
   `REQUIRE_EMAIL_VERIFICATION=true` makes owners confirm before creating keys or invites.
-- Brute-force lockout (5 wrong tries per email or IP per 15 minutes), counted in Postgres so
-  it holds across restarts and API servers. The same shared counters cap events per
+- Brute-force lockout (5 wrong tries per email or IP per 15 minutes), counted in Redis or
+  Postgres so it holds across restarts and API servers. The same shared counters cap events per
   organization per second (`INGEST_LIMIT_PER_SECOND`) and AI questions per hour.
 - Sessions: random tokens in an `HttpOnly; Secure; SameSite=Lax` cookie, stored as SHA-256.
   Membership is re-checked on every request. "Log out other devices" ends the rest, a

@@ -1,5 +1,6 @@
 x-app-env: &app-env
   DATABASE_URL: postgresql+asyncpg://hookforge:hookforge@postgres:5432/hookforge
+  REDIS_URL: redis://redis:6379/0
   # Required: encrypts signing secrets and two-factor secrets in the database.
   ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env - see .env.example}
   # Optional: turns on POST /v1/apps (creating organizations from scripts).
@@ -25,6 +26,8 @@ services:
     environment: *app-env
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/readyz')"]
@@ -60,6 +63,14 @@ services:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U hookforge"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 2s
       timeout: 3s
       retries: 20

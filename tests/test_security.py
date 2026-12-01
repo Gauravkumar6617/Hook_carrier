@@ -15,6 +15,7 @@ from app import mail
 from app.config import get_settings
 from app.crypto import PREFIX, totp
 from app.db import SessionLocal
+from app.guards import redis_client
 from app.main import DASHBOARD
 from app.models import Endpoint, User
 from app.worker import housekeeping, run_once
@@ -111,8 +112,12 @@ async def test_login_lockout_is_shared_and_survives_restarts(client):
     async with browser() as c:
         for _ in range(5):
             await c.post("/v1/auth/login", json={"email": "victim@example.com", "password": "wrong-password-1"})
-    async with SessionLocal() as s:  # the counter is in Postgres, not in this process
-        count = await s.scalar(text("SELECT count FROM rate_buckets WHERE key = 'login:email:victim@example.com'"))
+    # The counter is in Redis or Postgres, not in this process.
+    if r := redis_client():
+        count = int(await r.get("rl:login:email:victim@example.com"))
+    else:
+        async with SessionLocal() as s:
+            count = await s.scalar(text("SELECT count FROM rate_buckets WHERE key = 'login:email:victim@example.com'"))
     assert count == 5
 
 
