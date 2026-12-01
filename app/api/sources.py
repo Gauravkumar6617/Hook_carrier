@@ -20,7 +20,7 @@ from app.models import App, Endpoint, Source
 from app.schemas import SourceCreate, SourceOut
 from app.security import get_current_app
 from app.services.events import IdempotencyConflict, ingest_event
-from app.signing import verify_hmac, verify_stripe
+from app.signing import verify_2c2p, verify_hmac, verify_stripe
 
 router = APIRouter(tags=["inbound"])
 
@@ -91,17 +91,21 @@ async def receive(
     if source is None:
         raise HTTPException(status_code=404, detail="Unknown source")
     body = await request.body()
-    secret = decrypt(source.secret)
-    if source.provider == "stripe":
-        ok = verify_stripe(secret, request.headers.get("stripe-signature", ""), body)
-    else:
-        ok = verify_hmac(secret, request.headers.get(source.signature_header, ""), body)
-    if not ok:
-        raise HTTPException(status_code=401, detail="Signature doesn't match")
     try:
         payload = json.loads(body)
     except ValueError:
         payload = None
+    secret, claims = decrypt(source.secret), None
+    if source.provider == "stripe":
+        ok = verify_stripe(secret, request.headers.get("stripe-signature", ""), body)
+    elif source.provider == "2c2p":  # the signature is inside the body
+        token = payload.get("payload") if isinstance(payload, dict) else None
+        claims = verify_2c2p(secret, token) if isinstance(token, str) else None
+        ok = claims is not None
+    else:
+        ok = verify_hmac(secret, request.headers.get(source.signature_header, ""), body)
+    if not ok:
+        raise HTTPException(status_code=401, detail="Signature doesn't match")
     if not isinstance(payload, dict):
         raise HTTPException(status_code=415, detail="Expected a JSON object")
     if not await hit(f"ingest:{source.app_id}", 1, get_settings().ingest_limit_per_second):
@@ -110,9 +114,15 @@ async def receive(
 
     # Dedupe on Stripe's event id; for other providers on the body itself, so a provider's
     # retry, or an attacker replaying a captured webhook, is stored only once.
-    provider_id = payload.get("id") if source.provider == "stripe" else None
+    # 2C2P: one event per invoice and result (stored as received, so the JWT stays verifiable).
+    provider_id, kind = None, payload.get("type")
+    if source.provider == "stripe":
+        provider_id = payload.get("id")
+    elif claims and claims.get("invoiceNo"):
+        provider_id = f"{claims['invoiceNo']}:{claims.get('respCode')}"
+        kind = f"2c2p.{claims.get('respCode')}"
     key = f"in:{source.id}:{provider_id or hashlib.sha256(body).hexdigest()}"
-    kind = payload.get("type") if isinstance(payload.get("type"), str) else ""
+    kind = kind if isinstance(kind, str) else ""
     event_type = re.sub(r"[^a-zA-Z0-9_.\-]", "_", kind)[:200] or "webhook"
     try:
         await ingest_event(session, source.app_id, event_type, payload, key, source_id=source.id)

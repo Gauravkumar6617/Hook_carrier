@@ -32,7 +32,7 @@ def upgrade() -> None:
         sa.Column("signature_header", sa.Text(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False,
                   server_default=sa.func.now()),
-        sa.CheckConstraint("provider IN ('stripe', 'hmac')", name="ck_sources_provider"),
+        sa.CheckConstraint("provider IN ('stripe', '2c2p', 'hmac')", name="ck_sources_provider"),
     )
     op.create_index("ix_sources_app_id", "sources", ["app_id"])
     op.add_column("events", sa.Column("source_id", UUID, sa.ForeignKey(

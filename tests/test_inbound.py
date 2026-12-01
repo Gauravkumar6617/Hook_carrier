@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 
 from app.db import SessionLocal
 from app.models import Delivery, Event
-from app.signing import verify, verify_hmac, verify_stripe
+from app.signing import verify, verify_2c2p, verify_hmac, verify_stripe
 from app.worker import run_once
 from tests.test_delivery import add_endpoint, receiver
 
@@ -104,3 +104,43 @@ async def test_hmac_source_and_ownership(client, auth):
     assert (await client.delete(f"/v1/sources/{src['id']}", headers=auth)).status_code == 204
     assert (await client.post(path, content=body, headers={"X-Hub-Signature-256": sig})
             ).status_code == 404
+
+
+def jwt_hs256(claims: dict, key: str, head: dict | None = None) -> str:
+    def b64(b: bytes) -> str:
+        return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+    signing = b64(json.dumps(head or {"alg": "HS256", "typ": "JWT"}).encode()) + "." + \
+        b64(json.dumps(claims).encode())
+    return signing + "." + b64(hmac.new(key.encode(), signing.encode(), hashlib.sha256).digest())
+
+
+def test_verify_2c2p():
+    claims = {"invoiceNo": "INV1", "respCode": "0000"}
+    assert verify_2c2p("k", jwt_hs256(claims, "k")) == claims
+    assert verify_2c2p("k", jwt_hs256(claims, "other")) is None
+    assert verify_2c2p("k", jwt_hs256(claims, "", {"alg": "none"})) is None  # alg swap
+    assert verify_2c2p("k", "not.a.jwt") is None and verify_2c2p("k", "x") is None
+
+
+async def test_2c2p_forwarded_unchanged_with_template(client, auth):
+    # The endpoint's template "{{data}}" sends the original body, so an existing 2C2P handler
+    # (which decodes the JWT itself) works with no code change.
+    ep = await add_endpoint(client, auth, types=["none"])
+    await client.patch(f"/v1/endpoints/{ep['id']}", json={"transform": "{{data}}"}, headers=auth)
+    src = await add_source(client, auth, ep["id"], name="2C2P", provider="2c2p", secret="sha")
+    path = "/in/" + src["url"].rsplit("/in/", 1)[1]
+    body = {"payload": jwt_hs256({"invoiceNo": "INV9", "respCode": "0000"}, "sha")}
+
+    assert (await client.post(path, json={"payload": jwt_hs256({"invoiceNo": "INV9"}, "bad")})
+            ).status_code == 401
+    assert (await client.post(path, json={})).status_code == 401
+    for _ in range(2):
+        assert (await client.post(path, json=body)).status_code == 200
+    assert await counts() == (1, 1)
+    [event] = (await client.get("/v1/events", headers=auth)).json()
+    assert event["event_type"] == "2c2p.0000"
+
+    calls: list = []
+    async with receiver(200, calls=calls) as rc:
+        assert await run_once(rc) == 1
+    assert json.loads(calls[0].content) == body

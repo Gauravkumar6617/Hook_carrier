@@ -146,7 +146,7 @@ class Source(Base):
     app_id: Mapped[uuid.UUID] = _fk("apps.id")
     endpoint_id: Mapped[uuid.UUID] = _fk("endpoints.id")
     name: Mapped[str] = mapped_column(Text, nullable=False)
-    provider: Mapped[str] = mapped_column(Text, nullable=False)  # stripe | hmac
+    provider: Mapped[str] = mapped_column(Text, nullable=False)  # stripe | 2c2p | hmac
     secret: Mapped[str] = mapped_column(Text, nullable=False)  # encrypted (app.crypto)
     signature_header: Mapped[str | None] = mapped_column(Text)  # hmac only
     created_at: Mapped[datetime] = _now()

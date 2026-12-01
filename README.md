@@ -118,11 +118,15 @@ curl -X POST $HC/v1/sources -H "Authorization: Bearer $KEY" -d '{"name": "Stripe
 ```
 
 - The provider's signature is checked first (`stripe`: `Stripe-Signature` with a 5-minute
-  replay window; `hmac`: HMAC-SHA256 of the body in one header, hex or base64). Bad: 401.
-- Stored once: deduped on Stripe's event id, or on the body for other providers, then 200.
+  replay window; `2c2p`: the PGW v4 `{"payload": "<JWT>"}` body, HS256 with the merchant SHA
+  key; `hmac`: HMAC-SHA256 of the body in one header, hex or base64). Bad: 401.
+- Stored once: deduped on Stripe's event id, 2C2P's invoice and result, or the body for
+  other providers, then 200.
 - Delivered to that one endpoint only (never to `*` subscribers), wrapped as
   `{"type", "timestamp", "data": <original body>}` and signed by Hook_carrier, with the usual
   retries, dead-letter queue and replay. Your app verifies one signature format for everything.
+- To pass the original body through untouched, set the endpoint's template to `"{{data}}"`.
+  For 2C2P this means an existing handler works unchanged and still checks the JWT itself.
 - Bodies must be JSON objects; form-encoded providers aren't supported yet.
 
 ## AI delivery debugger
@@ -269,7 +273,7 @@ pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql+asyncpg://hookforge:hookforge@localhost:5432/hookforge_test pytest -v
 ```
 
-CI (GitHub Actions) runs lint, a dependency vulnerability check and the 63 tests on every push.
+CI (GitHub Actions) runs lint, a dependency vulnerability check and the 65 tests on every push.
 
 ## Project layout
 
@@ -368,7 +372,7 @@ two-factor login (an owner can't reset it for you); no single sign-on.
 - [x] One-click deploy (Render)
 - [x] Security hardening: 2FA, email verification and reset, scoped expiring API keys,
       audit log, encrypted secrets, retention, export and deletion, CSP, DNS pinning
-- [x] Inbound webhooks: Stripe and HMAC verification, dedupe, retries and replay
+- [x] Inbound webhooks: Stripe, 2C2P and HMAC verification, dedupe, retries and replay
 - [ ] k6 load test
 
 ## What broke and how I fixed it

@@ -288,11 +288,12 @@ class TwoFactorSetup(BaseModel):
 
 class SourceCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100, examples=["Stripe live"])
-    provider: Literal["stripe", "hmac"] = Field(
-        description="stripe: Stripe-Signature. hmac: HMAC-SHA256 of the body in one header, "
-                    "hex or base64 (GitHub, Shopify and most others).")
+    provider: Literal["stripe", "2c2p", "hmac"] = Field(
+        description="stripe: Stripe-Signature. 2c2p: PGW v4 JWT payload. hmac: HMAC-SHA256 of "
+                    "the body in one header, hex or base64 (GitHub, Shopify and most others).")
     secret: str = Field(min_length=1, max_length=500,
-                        description="The provider's signing secret, e.g. Stripe's whsec_...")
+                        description="The provider's signing secret: Stripe's whsec_..., or "
+                                    "2C2P's merchant SHA key")
     endpoint_id: uuid.UUID = Field(description="Where verified webhooks are delivered")
     signature_header: str = Field("X-Hub-Signature-256", min_length=1, max_length=100,
                                   description="hmac only: the header carrying the signature")

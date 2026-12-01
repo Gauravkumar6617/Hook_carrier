@@ -7,6 +7,7 @@ sent as:  webhook-signature: v1,<signature>
 import base64
 import hashlib
 import hmac
+import json
 import secrets
 import time
 from collections.abc import Mapping
@@ -63,3 +64,18 @@ def verify_hmac(secret: str, header: str, body: bytes) -> bool:
     given = header.strip().removeprefix("sha256=").encode()
     return hmac.compare_digest(mac.hex().encode(), given) or \
         hmac.compare_digest(base64.b64encode(mac), given)
+
+
+def verify_2c2p(secret: str, token: str) -> dict | None:
+    """2C2P PGW v4 posts `{"payload": "<JWT>"}`, HS256-signed with the merchant SHA key.
+    Returns the claims if the signature matches, else None. The JWT header is never trusted:
+    we always compute HS256 ourselves, so an `alg` swap can't get around the check."""
+    try:
+        head, claims, sig = token.split(".")
+        mac = hmac.new(secret.encode(), f"{head}.{claims}".encode(), hashlib.sha256).digest()
+        if not hmac.compare_digest(base64.urlsafe_b64encode(mac).rstrip(b"="), sig.encode()):
+            return None
+        decoded = json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4)))
+    except (ValueError, UnicodeEncodeError):
+        return None
+    return decoded if isinstance(decoded, dict) else None
